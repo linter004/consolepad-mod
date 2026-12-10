@@ -11,15 +11,17 @@ Plug in your controllers, open a single-player world, and ConsolePad asks "How m
 - **2 to 4 players, one screen.** Side by side or stacked, remembered per world. Players join with Start and leave with Start + Back, without affecting the others.
 - **Xbox, PlayStation and Nintendo controllers**, with button prompts in the matching style (and a Nintendo layout with A/B and X/Y swapped).
 - **Bedrock-style menus:** console crafting with LB/RB categories, creative tabs on the shoulder buttons, a virtual cursor with D-pad navigation, and an on-screen keyboard that opens with Y.
-- **Each player in their own colour:** cursor, selected hotbar slot and partner marker (blue, red, green, yellow), with a thin black line between the regions.
+- **Each player in their own colour:** cursor, selected hotbar slot and partner marker (blue, red, green, yellow), (an optional thin black line between the regions).
 - **Co-op comforts:** a partner marker on your experience bar (like Bedrock's locator bar; distance and name optional), a quick actions wheel ("Go to a player", "Bring a player", time, weather...), a soft red flash at low health, a "who is still missing" notice when someone sleeps, and per-player settings (sensitivity, field of view, brightness, render distance, HUD margin and opacity, left-handed layout, remapping).
+- **Settings like Windows' Minecraft:** a window-style screen with a side bar (Game, General, Accessibility, Controls), toggles, sliders and sub-pages, the same for players 1 to 4.
+- **Own window for each player (optional):** each extra player can get their own window, or one monitor each.
 - **Rumble per player** on Xbox-compatible controllers: damage, hits, breaking, eating, drawing a bow, fishing, explosions.
 - **Console touches:** contextual button prompts ("Open", "Ride", "Trade"...), per-player auto-jump, a paper doll while you sprint or sneak, riding with a jump bar for everyone, and items spread one by one with X and the D-pad.
 - **Sound and particles for every player:** each sound is heard by the player closest to it, and torches, lava and portals animate around all of them.
 - **Profiles:** each player keeps their own name, colour, skin (18 defaults or your own PNG), inventory and respawn point.
 - **Smart performance:** view distance and entity drawing shrink automatically with more players, and there is a saving mode for modest PCs.
 - **Menus in Spanish or English** (setting "Menu language").
-- Works with **Sodium** and **Iris**. Most shader packs pause while several players are in; the free **ConsolePad Lite** pack (a separate download) stays on, with richer colour in every player's region.
+- Works with **Sodium** and **Iris**. Most shader packs pause while several players are in; the free **ConsolePad Lite** pack (a separate download) stays on, with shadows, wind in the leaves, warm torch light and richer colour in every player's region, with per-player shader settings.
 
 ![Four players](https://raw.githubusercontent.com/linter004/consolepad-mod/master/docs/screenshots/split-4-players.png)
 
@@ -52,15 +54,17 @@ Conecta los mandos, abre un mundo de un jugador y ConsolePad pregunta «¿Cuánt
 - **De 2 a 4 jugadores en una pantalla.** Lado a lado o apilados, recordado por mundo. Se entra con Start y se sale con Start + Atrás, sin afectar a los demás.
 - **Mandos Xbox, PlayStation y Nintendo**, con iconos del estilo de cada uno (y una disposición Nintendo con A/B y X/Y intercambiados).
 - **Menús al estilo Bedrock:** crafteo de consola con categorías en LB/RB, pestañas del creativo en los gatillos, cursor virtual con cruceta y teclado en pantalla que se abre con Y.
-- **Cada jugador con su color:** cursor, casilla seleccionada y marcador del compañero (azul, rojo, verde, amarillo), con una línea fina negra entre las regiones.
+- **Cada jugador con su color:** cursor, casilla seleccionada y marcador del compañero (azul, rojo, verde, amarillo), (con una línea fina negra opcional entre las regiones).
 - **Comodidades cooperativas:** marcador del compañero sobre tu barra de experiencia (como la barra de localización de Bedrock; distancia y nombre opcionales), rueda de acciones rápidas («Ir con alguien», «Traer a alguien», hora, clima...), un destello rojo suave con poca vida, un aviso de quién falta por dormir y ajustes por jugador (sensibilidad, campo de visión, brillo, distancia de visión, margen y opacidad del HUD, zurdos, remapeo).
+- **Ajustes como los de Minecraft en Windows:** pantalla en forma de ventana con barra lateral (Juego, General, Accesibilidad, Controles), interruptores, deslizadores y subpáginas, igual para los jugadores 1 a 4.
+- **Ventana propia para cada jugador (opcional):** cada jugador extra puede tener su ventana, o un monitor cada uno.
 - **Vibración por jugador** en mandos compatibles con Xbox: daño, golpes, romper bloques, comer, tensar el arco, pescar y explosiones.
 - **Detalles de consola:** avisos de botones contextuales («Abrir», «Montar», «Comerciar»...), salto automático por jugador, muñeco del jugador al correr o agacharte, cabalgaduras con barra de salto para todos y objetos repartidos de uno en uno con X y la cruceta.
 - **Sonido y partículas para todos:** cada sonido lo oye el jugador más cercano y las antorchas, la lava y los portales se animan alrededor de todos.
 - **Perfiles:** cada jugador conserva su nombre, color, skin (18 de fábrica o tu PNG), inventario y punto de reaparición.
 - **Rendimiento inteligente:** con más jugadores baja sola la distancia de visión y el dibujo de entidades, y hay un modo ahorro para PC modestos.
 - **Menús en español o en inglés** (ajuste «Idioma de los menús»).
-- Funciona con **Sodium** e **Iris**. La mayoría de los packs de shaders se apagan mientras hay varios jugadores; el pack gratuito **ConsolePad Lite** (descarga aparte) se queda puesto, con más color en la región de cada jugador.
+- Funciona con **Sodium** e **Iris**. La mayoría de los packs de shaders se apagan mientras hay varios jugadores; el pack gratuito **ConsolePad Lite** (descarga aparte) se queda puesto, con sombras, hojas que se mueven con el viento, luz cálida en las antorchas y más color en la región de cada jugador, con ajustes de shader por jugador.
 
 ### Instalación
 
