@@ -206,6 +206,7 @@ public final class PadDriver {
         // Botones segun los bindings del jugador.
         for (Map.Entry<Integer, PadAction> e : cfg.bindings.entrySet()) {
             int code = e.getKey();
+            if (QuickWheel.swallowed(0, code, s)) continue; // el boton que acaba de cancelar la rueda no actua
             PadAction action = e.getValue();
             if (s.pressed(code)) {
                 onPress(mc, player, o, action, cfg);
@@ -312,6 +313,7 @@ public final class PadDriver {
         dpadNavigation(mc, mouse, window, s, cfg.snapNav, dt);
 
         // Clics: pulsar y soltar por separado, para poder arrastrar.
+        int used = 0;
         if (!(mc.screen instanceof AbstractContainerScreen<?>) && mc.getLastInputType().isKeyboard()) {
             // Modo foco (ultimo movimiento con el D-pad): A activa el elemento enfocado, como Enter.
             if (s.pressed(PadState.A)) mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
@@ -321,14 +323,16 @@ public final class PadDriver {
             }
         } else {
             double[] gc = guiCursor(mc);
-            boolean craftedNow = ConsoleCraft.handle(mc, mc.screen, s, 0, gc[0], gc[1]); // libro de recetas: L3, LB/RB, A sobre una receta
-            if (!craftedNow) mouseButton(mouse, window, s, PadState.A, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            // Como en Bedrock: LS cambia el foco entre la lista y el inventario, LT/RT las pestanas de arriba, Y con un objeto en el cursor lo suelta.
+            used = dev.consolepad.split.InvPad.handle(mc, mc.screen, s, 0, gc[0], gc[1], (gx, gy) -> moveCursorGui(mc, mouse, window, gx, gy));
+            boolean craftedNow = ConsoleCraft.handle(mc, mc.screen, s, 0, gc[0], gc[1], (used & (1 << PadState.Y)) != 0); // libro de recetas: LB/RB, A/Y sobre una receta
+            if (!craftedNow && (used & (1 << PadState.A)) == 0) mouseButton(mouse, window, s, PadState.A, GLFW.GLFW_MOUSE_BUTTON_LEFT);
         }
         mouseButton(mouse, window, s, PadState.X, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
         if (s.pressed(PadState.Y) && mc.screen != null) PadKeyboard.of(0).tryOpenFromButton(mc.screen); // Y en una pantalla de escribir abre el teclado
         if (s.pressed(PadState.A) && mc.screen != null) PadKeyboard.of(0).tryOpenFromClick(mc.screen); // A sobre un campo de texto abre el teclado
 
-        if (s.pressed(PadState.Y) && mc.screen instanceof AbstractContainerScreen<?> container) {
+        if (s.pressed(PadState.Y) && (used & (1 << PadState.Y)) == 0 && mc.screen instanceof AbstractContainerScreen<?> container) {
             Slot slot = container.getSlotUnderMouse();
             if (slot != null) {
                 ((ContainerScreenInvoker) container).consolepad$slotClicked(slot, slot.index, 0, ClickType.QUICK_MOVE);
@@ -393,6 +397,15 @@ public final class PadDriver {
         double sx = (double) mc.getWindow().getScreenWidth() / (mc.getWindow().getGuiScaledWidth() / k);
         double sy = (double) mc.getWindow().getScreenHeight() / (mc.getWindow().getGuiScaledHeight() / k);
         return new double[] {mc.mouseHandler.xpos() / sx, mc.mouseHandler.ypos() / sy, sx, sy};
+    }
+
+    /** Pone el cursor de P1 en un punto de su pantalla (unidades de la pantalla). */
+    private static void moveCursorGui(Minecraft mc, MouseHandlerInvoker mouse, long window, double gx, double gy) {
+        double[] gc = guiCursor(mc);
+        double nx = Math.max(0, Math.min(mc.getWindow().getScreenWidth() - 1, gx * gc[2]));
+        double ny = Math.max(0, Math.min(mc.getWindow().getScreenHeight() - 1, gy * gc[3]));
+        GLFW.glfwSetCursorPos(window, nx, ny);
+        mouse.consolepad$onMove(window, nx, ny);
     }
 
     /** Mueve el cursor al centro del hueco o boton de receta mas cercano en la direccion pedida (0 arriba, 1 abajo, 2 izq, 3 der). */

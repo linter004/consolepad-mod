@@ -22,6 +22,7 @@ public final class BigMapTest {
         switch (phase) {
             case 0 -> {
                 if (t == 1) old = SplitSettings.mapQuadrant();
+                if (t == 1) check("mandos: la base de datos de mapas de SDL esta cargada (" + dev.consolepad.pad.PadManager.dbLines + " lineas)", dev.consolepad.pad.PadManager.dbLines > 1000);
                 if (!AutoTest.joinTo(mc, 3)) return false;
                 SplitSettings.setMapQuadrant(true);
                 BigMap.drawn = 0;

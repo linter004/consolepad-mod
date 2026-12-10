@@ -101,8 +101,8 @@ public final class SplitRender {
         SplitLayout.update(mc, extras);
 
         Window window = mc.getWindow();
-        int w = window.getWidth();
-        int h = window.getHeight();
+        int w = mc.getMainRenderTarget().width; // con el lienzo de las ventanas extra es mayor que la ventana
+        int h = mc.getMainRenderTarget().height;
         ClientLevel p1Level = mc.level;
         if (!loggedFirst) {
             loggedFirst = true;
@@ -130,10 +130,21 @@ public final class SplitRender {
     private static void pass(Minecraft mc, GameRenderer renderer, DeltaTracker deltaTracker, PlayerContext ctx,
                              int x, int y, int w, int h) {
         PerfProbe.segment(ctx != null ? "P" + (ctx.slotIndex + 1) : "P1");
-        RenderSystem.enableScissor(x, y, w, h);
-        RenderSystem.viewport(x, y, w, h);
-        SplitView.x = x;
-        SplitView.y = y;
+        int slot = ctx != null ? ctx.slotIndex : 0;
+        com.mojang.blaze3d.pipeline.RenderTarget realMain = null;
+        if (PlayerTargets.use()) { // imagen propia: el viewport empieza en (0, 0) y no hace falta recortar
+            SplitView.x = 0;
+            SplitView.y = 0;
+            SplitView.width = w;
+            SplitView.height = h;
+            realMain = PlayerTargets.begin(mc, slot, w, h);
+            RenderSystem.disableScissor();
+        } else {
+            RenderSystem.enableScissor(x, y, w, h);
+            RenderSystem.viewport(x, y, w, h);
+        }
+        SplitView.x = realMain != null ? 0 : x;
+        SplitView.y = realMain != null ? 0 : y;
         SplitView.width = w;
         SplitView.height = h;
         SplitDiag.beginPass(ctx != null ? ctx.label() : "P1", w, h);
@@ -144,6 +155,7 @@ public final class SplitRender {
         mc.getEntityRenderDispatcher().setLevel(level);
         mc.getBlockEntityRenderDispatcher().setLevel(level);
         loadFog(passSlot);
+        IrisCompat.beginPass();
         try {
             if (ctx != null) {
                 ContextSwitcher.run(ctx, () -> renderer.renderLevel(deltaTracker));
@@ -151,6 +163,7 @@ public final class SplitRender {
                 renderer.renderLevel(deltaTracker);
             }
         } finally {
+            if (realMain != null) PlayerTargets.end(mc, realMain, slot, x, y, w, h);
             storeFog(passSlot);
             SplitDiag.endPass();
             passSlot = 0;

@@ -21,4 +21,8 @@ public interface ParticleEngineAccessor {
 
     @Accessor("particles")
     Map<ParticleRenderType, Queue<Particle>> consolepad$getParticles();
+
+    /** Particulas nuevas que esperan al siguiente tick para entrar en las listas. */
+    @Accessor("particlesToAdd")
+    Queue<Particle> consolepad$getParticlesToAdd();
 }

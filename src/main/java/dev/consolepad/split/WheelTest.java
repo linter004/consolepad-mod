@@ -20,6 +20,12 @@ public final class WheelTest {
     private static float yaw0;
     private static int exec0;
     private static GameType prevMode;
+    private static volatile int sectorRgb = -1, arcRgb = -1;
+
+    /** NativeImage.getPixelRGBA es ABGR: a RGB. */
+    private static int rgb(int abgr) {
+        return ((abgr & 255) << 16) | (abgr & 0xFF00) | ((abgr >> 16) & 255);
+    }
 
     private WheelTest() {}
 
@@ -129,6 +135,20 @@ public final class WheelTest {
             Settings2Test.check(who + ": mantener el boton de la rueda la abre y el stick derecho elige la entrada de la derecha (abierta=" + QuickWheel.isOpen(slot) + ", elegida " + sel
                     + ", dibujada en " + b[0] + "," + b[1] + " " + b[2] + "x" + b[3] + ")", wheelBtn >= 0 && QuickWheel.isOpen(slot) && sel == 2 && b[2] > 0 && b[0] >= 0 && b[1] >= 0);
             Settings2Test.check(who + ": con la rueda abierta la camara no gira (giro " + Math.abs(yaw(mc, slot) - yaw0) + ")", Math.abs(yaw(mc, slot) - yaw0) < 0.01f);
+        }
+        if (t == 40) {
+            sectorRgb = arcRgb = -1;
+            final int[] sp = QuickWheel.lastSectorPx[slot], ap = QuickWheel.lastArcPx[slot];
+            if (sp != null && ap != null) AutoTest.probe(img -> {
+                sectorRgb = rgb(img.getPixelRGBA(sp[0], sp[1]));
+                arcRgb = rgb(img.getPixelRGBA(ap[0], ap[1]));
+            });
+        }
+        if (t == 42) {
+            int sr = (sectorRgb >> 16) & 255, sg = (sectorRgb >> 8) & 255, sb = sectorRgb & 255;
+            int ar = (arcRgb >> 16) & 255, ag = (arcRgb >> 8) & 255, ab = arcRgb & 255;
+            Settings2Test.check(who + ": el sector elegido es azul suave, no morado (" + Integer.toHexString(sectorRgb) + ")", sectorRgb != -1 && sb > sr + 30 && sg > sr);
+            Settings2Test.check(who + ": el contorno del sector elegido es azul brillante (" + Integer.toHexString(arcRgb) + ")", arcRgb != -1 && ab > 200 && ag > 130 && ar < 110);
         }
         if (t == 42) {
             d.state.simRx = 0f;

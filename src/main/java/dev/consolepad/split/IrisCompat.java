@@ -49,6 +49,11 @@ public final class IrisCompat {
         return available;
     }
 
+    /** Iris esta y tiene los shaders encendidos (con los shaders apagados Iris dibuja como vanilla). */
+    public static boolean shadersActive() {
+        return resolve() && shadersOn();
+    }
+
     private static boolean shadersOn() {
         try {
             return (boolean) areEnabled.invoke(config);
@@ -174,5 +179,70 @@ public final class IrisCompat {
             set(true);
             ConsolePad.LOGGER.info("[compat] Iris: shaders encendidos otra vez");
         }
+    }
+
+    private static Object frameCounter;
+    private static Method counterBeginFrame;
+    private static boolean counterResolved;
+    /** Veces que se adelanto el contador de Iris para una pasada (diagnostico y pruebas). */
+    public static volatile int passBumps;
+
+    /**
+     * Antes de cada pasada de mundo: Iris actualiza sus valores "por fotograma" (posicion de la camara, matrices, luz del objeto en la mano...) solo cuando cambia su
+     * contador de fotogramas, que avanza una vez al empezar GameRenderer.render. Con la pantalla dividida eso dejaba en P2-P4 los valores de la primera pasada (la
+     * luz de la mano de P1 en todas las vistas). Adelantar el contador hace que cada pasada lea los de su jugador; un pack seguro no guarda estado entre fotogramas,
+     * asi que el contador extra no le afecta.
+     */
+    public static void beginPass() {
+        if (!Compat.iris()) return;
+        if (!counterResolved) {
+            counterResolved = true;
+            try {
+                Class<?> sys = Class.forName("net.irisshaders.iris.uniforms.SystemTimeUniforms");
+                frameCounter = sys.getField("COUNTER").get(null);
+                counterBeginFrame = frameCounter.getClass().getMethod("beginFrame");
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                ConsolePad.LOGGER.warn("[compat] no se pudo usar el contador de fotogramas de Iris ({}); los valores por jugador del shader seran los de P1", e.toString());
+            }
+        }
+        if (counterBeginFrame == null) return;
+        try {
+            counterBeginFrame.invoke(frameCounter);
+            if (++passBumps == 100) ConsolePad.LOGGER.info("[compat] Iris: valores por fotograma actualizados en cada pasada (100 pasadas)");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            counterBeginFrame = null;
+        }
+    }
+
+    /** Veces que se registro el uniform de jugador en un programa de Iris (diagnostico y pruebas). */
+    public static volatile int playerUniformsRegistered;
+
+    /**
+     * Ajustes de shader del jugador que se dibuja, en el uniform vec4 "consolepadPlayer" de Iris (se lee en ConsolePad Lite):
+     * x = sombras (0 como el pack, 1 si, 2 no, 3 = shader apagado para este jugador), y = luz suave + 1 (0 = como el pack), z = saturacion (0 = como el pack), w = numero de jugador (0 a 3).
+     * El 0 significa "como el pack" para que un pack sin ConsolePad (uniform a 0) se vea igual. Es PER_FRAME: cada pasada lo actualiza (beginPass).
+     */
+    public static void registerUniforms(Object holder) {
+        try {
+            Class<?> freq = Class.forName("net.irisshaders.iris.gl.uniform.UniformUpdateFrequency");
+            Class<?> holderType = Class.forName("net.irisshaders.iris.gl.uniform.UniformHolder");
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            Object perFrame = Enum.valueOf((Class) freq, "PER_FRAME");
+            java.util.function.Supplier<org.joml.Vector4f> value = IrisCompat::playerShader;
+            holderType.getMethod("uniform4f", freq, String.class, java.util.function.Supplier.class).invoke(holder, perFrame, "consolepadPlayer", value);
+            playerUniformsRegistered++;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            ConsolePad.LOGGER.warn("[compat] no se pudo anadir el uniform de jugador a Iris ({}); los ajustes de shader por jugador no se aplicaran", e.toString());
+        }
+    }
+
+    private static final org.joml.Vector4f PLAYER_SHADER = new org.joml.Vector4f();
+
+    public static org.joml.Vector4f playerShader() {
+        int slot = SplitRender.passSlot & 3;
+        if (ConsolePad.PADS == null) return PLAYER_SHADER.set(0f, 0f, 0f, slot);
+        dev.consolepad.pad.PadSettings s = ConsolePad.PADS.slot(slot).settings;
+        if (s.shaderOff) return PLAYER_SHADER.set(3f, 0f, 0f, slot);
+        return PLAYER_SHADER.set(s.shaderShadows, s.shaderSoft < 0f ? 0f : s.shaderSoft + 1f, s.shaderSaturation < 0f ? 0f : s.shaderSaturation, slot);
     }
 }

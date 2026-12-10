@@ -166,35 +166,44 @@ public final class PadHints {
         }
         boolean craftBook = ConsoleCraft.applies(screen);
         boolean container = screen instanceof AbstractContainerScreen<?>;
-        // Textos de la barra de Bedrock con mando en los contenedores: Coger / Coger la mitad / Movimiento rápido / Salir.
-        out.add(new Hint(PadState.A, craftBook && ConsoleCraft.hovering(keyboardSlot) ? I18n.tr("Fabricar") : container ? I18n.tr("Coger") : I18n.tr("Seleccionar")));
+        boolean creative = screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+        // Textos de la barra de Bedrock con mando en los contenedores: Coger / Coger la mitad / Movimiento rápido / Salir; con un objeto en el cursor
+        // Colocar / Colocar uno / Soltar; sobre la lista del creativo Coger uno / Coger pila.
+        boolean carrying = screen instanceof AbstractContainerScreen<?> cs && !cs.getMenu().getCarried().isEmpty();
+        boolean picker = !carrying && screen instanceof AbstractContainerScreen<?> cs2 && InvPad.isPicker(cs2.getSlotUnderMouse()) && cs2.getSlotUnderMouse().hasItem();
+        String aText = craftBook && ConsoleCraft.hovering(keyboardSlot) ? I18n.tr("Fabricar") : picker ? I18n.tr("Coger uno") : carrying ? I18n.tr("Colocar") : container ? I18n.tr("Coger") : I18n.tr("Seleccionar");
+        out.add(new Hint(PadState.A, aText));
         out.add(new Hint(PadState.B, screen instanceof PlayerMenuScreen || screen instanceof net.minecraft.client.gui.screens.PauseScreen ? I18n.tr("Volver") : I18n.tr("Salir")));
         if (screen instanceof ExtraBedScreen || screen instanceof net.minecraft.client.gui.screens.InBedChatScreen) out.set(1, new Hint(PadState.B, I18n.tr("Levantarse")));
         else if (!container && PadKeyboard.wantsKeyboard(screen)) out.add(new Hint(PadState.Y, I18n.tr("Teclado"))); // el teclado se abre con Y
         if (screen instanceof AbstractContainerScreen<?>) {
-            out.add(new Hint(PadState.X, I18n.tr("Coger la mitad")));
-            out.add(new Hint(PadState.Y, craftBook && ConsoleCraft.hovering(keyboardSlot) ? I18n.tr("Fabricar todo") : I18n.tr("Movimiento rápido")));
+            out.add(new Hint(PadState.X, I18n.tr(carrying ? "Colocar uno" : "Coger la mitad")));
+            String yText = carrying ? "Soltar" : craftBook && ConsoleCraft.hovering(keyboardSlot) ? "Fabricar todo" : picker ? "Coger pila" : "Movimiento rápido";
+            out.add(new Hint(PadState.Y, I18n.tr(yText)));
         }
         if (screen instanceof PlayerSettingsScreen) out.add(new Hint(PadState.X, I18n.tr("Valor anterior")));
+        if (screen instanceof MapScreen) out.add(new Hint(PadState.X, I18n.tr("Quitar marcador")));
         if (screen instanceof PlayerScreen ps && ps.hintTabs()) {
             out.add(new Hint(PadState.LB, I18n.tr("Página anterior")));
             out.add(new Hint(PadState.RB, I18n.tr("Página siguiente")));
         }
-        if (screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) {
+        if (creative) { // LB/RB categorias; LT/RT objetos o inventario; LS salta entre la lista y la barra
+            var cs3 = (AbstractContainerScreen<?>) screen;
             out.add(new Hint(PadState.LB, I18n.tr("Categoría")));
             out.add(new Hint(PadState.RB, I18n.tr("Categoría")));
-            boolean pages = TabNav.creativePageCount(screen) > 1; // con una sola pagina de categorias, LT/RT mueven la lista
-            out.add(new Hint(PadState.LT, I18n.tr(pages ? "Categorías anteriores" : "Página anterior")));
-            out.add(new Hint(PadState.RT, I18n.tr(pages ? "Categorías siguientes" : "Página siguiente")));
+            out.add(new Hint(PadState.LT, I18n.tr("Pestaña")));
+            out.add(new Hint(PadState.RT, I18n.tr("Pestaña")));
+            if (!InvPad.listSlots(cs3).isEmpty()) out.add(new Hint(PadState.L3, I18n.tr(InvPad.cursorInList(cs3, keyboardSlot) ? "Inventario" : "Objetos")));
         }
-        if (craftBook) {
-            out.add(new Hint(PadState.L3, I18n.tr("Libro de recetas")));
-            if (ConsoleCraft.bookVisible(screen)) {
+        if (craftBook) { // LS abre el libro y luego cambia el foco; LT/RT con o sin libro
+            boolean open = ConsoleCraft.bookVisible(screen);
+            out.add(new Hint(PadState.L3, I18n.tr(!open ? "Abrir libro de recetas" : ConsoleCraft.hovering(keyboardSlot) ? "Inventario" : "Libro de recetas")));
+            if (open) {
                 out.add(new Hint(PadState.LB, I18n.tr("Categoría")));
                 out.add(new Hint(PadState.RB, I18n.tr("Categoría")));
-                out.add(new Hint(PadState.LT, I18n.tr("Página anterior")));
-                out.add(new Hint(PadState.RT, I18n.tr("Página siguiente")));
             }
+            out.add(new Hint(PadState.LT, I18n.tr("Pestaña")));
+            out.add(new Hint(PadState.RT, I18n.tr("Pestaña")));
         }
         return out;
     }
@@ -207,6 +216,7 @@ public final class PadHints {
         lastBar[slot] = "";
         lastBarBox[slot] = new int[] {0, 0, 0, 0};
         PadManager.Slot ps = ConsolePad.PADS.slot(slot);
+        if (BedrockCompat.owns(screen)) return; // inventarios de bedrockmenus: la barra de mando (PadBadges) y el resaltado los dibuja ese mod
         if (screen != null) TabNav.render(g, screen, w, h, ps.iconType()); // flecha de la categoria actual y fichas LB/RB
         if (screen == null || ps.device == null || !ps.settings.showHints) return;
         keyboardSlot = slot;

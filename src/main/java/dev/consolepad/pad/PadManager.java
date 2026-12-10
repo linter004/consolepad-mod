@@ -167,7 +167,41 @@ public final class PadManager {
         return false;
     }
 
+    private boolean dbLoaded;
+    /** Lineas de mapas de mandos cargadas de la base de datos de SDL (0 = no cargada). */
+    public static volatile int dbLines;
+    private final java.util.Map<Integer, String> unmapped = new java.util.TreeMap<>();
+
+    /**
+     * Carga la base de datos de mapas de mandos de SDL (la que usan Steam y casi todos los juegos) sobre la que trae GLFW: asi se reconocen mandos de mas marcas
+     * (PS5, Switch, genericos, de otros fabricantes). Se hace una vez, ya con GLFW iniciado, en el primer fotograma.
+     */
+    private void loadMappings() {
+        dbLoaded = true;
+        try (java.io.InputStream in = PadManager.class.getResourceAsStream("/assets/consolepad/gamecontrollerdb.txt")) {
+            if (in == null) return;
+            byte[] bytes = in.readAllBytes();
+            java.nio.ByteBuffer buf = org.lwjgl.system.MemoryUtil.memAlloc(bytes.length + 1); // el texto es grande: no cabe en la pila de LWJGL
+            try {
+                buf.put(bytes).put((byte) 0).flip();
+                boolean ok = GLFW.glfwUpdateGamepadMappings(buf);
+                dbLines = (int) new String(bytes, java.nio.charset.StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank() && !l.startsWith("#")).count();
+                ConsolePad.LOGGER.info("Mapas de mandos de SDL: {} lineas (GLFW {})", dbLines, ok ? "las acepto" : "no las acepto");
+            } finally {
+                org.lwjgl.system.MemoryUtil.memFree(buf);
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            ConsolePad.LOGGER.warn("No se pudo cargar la base de datos de mapas de mandos", e);
+        }
+    }
+
+    /** Dispositivos de juego conectados que GLFW no reconoce como mando (sin mapa): "nombre (guid)". */
+    public java.util.List<String> unmappedJoysticks() {
+        return new java.util.ArrayList<>(unmapped.values());
+    }
+
     public void poll() {
+        if (!dbLoaded) loadMappings();
         for (Device d : virtualDevices) {
             d.state.tickSim();
             Slot vs = slotOf(d);
@@ -204,6 +238,15 @@ public final class PadManager {
     private void scanConnections() {
         for (int jid = GLFW.GLFW_JOYSTICK_1; jid <= GLFW.GLFW_JOYSTICK_LAST; jid++) {
             boolean isPad = GLFW.glfwJoystickIsGamepad(jid);
+            if (!isPad && GLFW.glfwJoystickPresent(jid)) {
+                if (!unmapped.containsKey(jid)) {
+                    String entry = GLFW.glfwGetJoystickName(jid) + " (" + GLFW.glfwGetJoystickGUID(jid) + ")";
+                    unmapped.put(jid, entry);
+                    ConsolePad.LOGGER.warn("Dispositivo de juego sin mapa de mando: {} (hay que anadir su GUID a gamecontrollerdb.txt)", entry);
+                }
+            } else {
+                unmapped.remove(jid);
+            }
             if (isPad && devices[jid] == null) connect(jid);
             else if (!isPad && devices[jid] != null) disconnect(jid);
         }

@@ -35,6 +35,7 @@ public class ConsolePad {
         PadDriver driver = new PadDriver();
         PADS = driver.pads();
         AutoTest.init(driver.pads());
+        dev.consolepad.split.BedrockCompat.install(); // barra de mando de bedrockmenus segun el mando de cada jugador
         NeoForge.EVENT_BUS.addListener(driver::onFrame);
         NeoForge.EVENT_BUS.addListener(dev.consolepad.split.PlayerLabels::onNameFormat);
         NeoForge.EVENT_BUS.addListener(dev.consolepad.split.RumbleEvents::onBreak);
@@ -55,19 +56,28 @@ public class ConsolePad {
         // Fase 3, paso 1: jugador local extra. Atajo de mando (Start+Back en el slot 1) en PadDriver; comando para probar con un solo mando.
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             SecondaryPlayers.tick();
+            dev.consolepad.split.MultiMonitor.tick(net.minecraft.client.Minecraft.getInstance());
+            dev.consolepad.split.ExtraWindows.tick(net.minecraft.client.Minecraft.getInstance());
+            dev.consolepad.split.EntityCullingCompat.tick(!SecondaryPlayers.contexts().isEmpty());
             for (var extra : SecondaryPlayers.contexts()) SecondaryTick.tick(driver.pads().slot(extra.slotIndex), extra);
             AutoTest.tick();
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> {
             SecondaryPlayers.shutdown();
+            dev.consolepad.split.PlayerTargets.release();
+            dev.consolepad.split.ExtraWindows.closeAll();
             dev.consolepad.split.Coop.clearWaypoints();
             dev.consolepad.pad.Rumble.stopAll();
         });
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Pre e) -> {
+            dev.consolepad.split.Canvas.frameStart(net.minecraft.client.Minecraft.getInstance());
             for (var extra : SecondaryPlayers.contexts()) ContextSwitcher.watchdog(extra);
             dev.consolepad.split.AdaptivePerf.frame();
         });
-        NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> AutoTest.frameEnd());
+        NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
+            dev.consolepad.split.ExtraWindows.frame(net.minecraft.client.Minecraft.getInstance());
+            AutoTest.frameEnd();
+        });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             SplitDiag.onStage(e);
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) dev.consolepad.split.PerfLimits.applyEntityScale(net.minecraft.client.Minecraft.getInstance());
@@ -103,6 +113,7 @@ public class ConsolePad {
             dev.consolepad.split.RumbleTick.tick(mc);
             dev.consolepad.split.PaperDoll.tick(mc);
             dev.consolepad.split.CleanCheck.tick(mc);
+            dev.consolepad.split.SingleInstance.tick(mc);
             if (mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen && !welcomeShown && !AutoTest.running()
                     && !dev.consolepad.split.ShotsTest.ENABLED && !dev.consolepad.split.SplitSettings.welcomeSeen()) {
                 welcomeShown = true;

@@ -105,6 +105,7 @@ public final class SplitLevelRenderer extends LevelRenderer {
             } finally {
                 rainForward = false;
             }
+            ParticleRainCompat.tick(net.minecraft.client.Minecraft.getInstance(), camera, slotIndex); // el mod Particle Rain cancela tickRain y crea la suya
         }
     }
 }

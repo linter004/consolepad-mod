@@ -35,7 +35,41 @@ public abstract class PlayerMenuScreen extends Screen implements PlayerScreen {
     }
 
     protected Button addRow(int index, int rows, Component text, Button.OnPress press) {
-        return addRenderableWidget(Button.builder(text, press).bounds(this.width / 2 - ROW_W / 2, firstRowY(rows) + index * PITCH, ROW_W, ROW_H).build());
+        int x = this.width / 2 - ROW_W / 2, y = firstRowY(rows) + index * PITCH;
+        rowsMinX = Math.min(rowsMinX, x);
+        rowsMinY = Math.min(rowsMinY, y);
+        rowsMaxX = Math.max(rowsMaxX, x + ROW_W);
+        rowsMaxY = Math.max(rowsMaxY, y + ROW_H);
+        return addRenderableWidget(new WinStyle.WinButton(x, y, ROW_W, ROW_H, text, press));
+    }
+
+    /** Caja que ocupan las filas de addRow: el menu se dibuja como una ventana de Windows a su alrededor. */
+    private int rowsMinX = Integer.MAX_VALUE, rowsMinY = Integer.MAX_VALUE, rowsMaxX = Integer.MIN_VALUE, rowsMaxY = Integer.MIN_VALUE;
+
+    @Override
+    protected void clearWidgets() {
+        super.clearWidgets();
+        rowsMinX = rowsMinY = Integer.MAX_VALUE;
+        rowsMaxX = rowsMaxY = Integer.MIN_VALUE;
+    }
+
+    protected boolean hasRowWindow() {
+        return rowsMaxX > rowsMinX;
+    }
+
+    /** Ventana alrededor de las filas: {x, y, ancho, alto}, con la cabecera encima de la primera fila. */
+    public int[] rowWindow() {
+        int x = rowsMinX - 8, y = Math.max(2, rowsMinY - WinStyle.HEADER_H - 6);
+        return new int[] {x, y, rowsMaxX - rowsMinX + 16, rowsMaxY + 6 - y};
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+        if (hasRowWindow()) {
+            int[] w = rowWindow();
+            WinStyle.window(graphics, this.font, w[0], w[1], w[2], w[3], this.title);
+        }
     }
 
     /** Momento en que se abrio el menu, para la animacion de entrada. */
@@ -55,13 +89,18 @@ public abstract class PlayerMenuScreen extends Screen implements PlayerScreen {
         graphics.pose().translate(0, (1 - e) * 10, 0); // el menu sube unos pixeles al abrirse
         try {
             super.render(graphics, mouseX, mouseY, partialTick);
-            graphics.drawCenteredString(this.font, this.title, this.width / 2, 8, 0xFFFFFF);
+            if (drawsTitle()) graphics.drawCenteredString(this.font, this.title, this.width / 2, 8, 0xFFFFFF);
         } finally {
             graphics.pose().popPose();
         }
     }
 
-    public static int[] center(Button b) {
+    /** Si la base dibuja el titulo centrado arriba (las pantallas con cabecera propia lo dibujan ellas). */
+    protected boolean drawsTitle() {
+        return !hasRowWindow();
+    }
+
+    public static int[] center(net.minecraft.client.gui.components.AbstractWidget b) {
         return new int[] {b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2};
     }
 }

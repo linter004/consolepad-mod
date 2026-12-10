@@ -5,3 +5,7 @@ Iconos de botones de mando (src/main/resources/assets/consolepad/textures/gui/pr
   https://creativecommons.org/publicdomain/zero/1.0/
   Los originales (128x128) estan en assets-src/input-prompts/ y tools/PromptAtlas.java los reduce y empaqueta en un atlas por estilo.
   Aviso: la licencia CC0 es la indicada por el autor del mod al incorporar el pack; el pack no trae un archivo de licencia propio.
+
+Mapas de mandos (src/main/resources/assets/consolepad/gamecontrollerdb.txt)
+  "SDL_GameControllerDB" (https://github.com/mdqinc/SDL_GameControllerDB), mantenido por la comunidad y publicado bajo la licencia zlib.
+  Se carga sobre los mapas de GLFW para reconocer mas mandos (PS5, Switch, genericos). El archivo se incluye sin cambios.

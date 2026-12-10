@@ -43,7 +43,7 @@ public abstract class MinecraftMixin {
     private Screen consolepad$p1PauseMenu(Screen screen) {
         if (screen != null && screen.getClass() == net.minecraft.client.gui.screens.PauseScreen.class
                 && !ContextSwitcher.isSecondaryActive()
-                && (SecondaryPlayers.anyActive() || (dev.consolepad.ConsolePad.PADS != null && dev.consolepad.ConsolePad.PADS.slot(0).device != null))) {
+                && (SecondaryPlayers.anyActive() || dev.consolepad.split.SplitSettings.p1Keyboard() || (dev.consolepad.ConsolePad.PADS != null && dev.consolepad.ConsolePad.PADS.slot(0).device != null))) {
             return new dev.consolepad.split.PlayerPauseScreen(0);
         }
         return screen;

@@ -40,8 +40,16 @@ public final class SplitSettings {
         Boolean adaptivePerformance = Boolean.TRUE;
         Boolean savingMode = Boolean.FALSE;
         String language = "auto";
-        Boolean separators = Boolean.TRUE;
+        Boolean separators = Boolean.FALSE; // apagada por defecto (2026-12-08: el usuario no quiere la linea negra)
         Boolean sleepNotice = Boolean.TRUE;
+        /** Una ventana sin bordes sobre todos los monitores, con un monitor por jugador (MultiMonitor). */
+        Boolean spanMonitors = Boolean.FALSE;
+        /** F11: pantalla completa sin bordes (ventana) en lugar de la exclusiva (Borderless). */
+        Boolean borderlessFullscreen = Boolean.TRUE;
+        /** Imagen propia por jugador en la pasada de mundo (PlayerTargets). */
+        Boolean ownTargets = Boolean.FALSE;
+        /** Una ventana del sistema por jugador extra (ExtraWindows). */
+        Boolean extraWindows = Boolean.FALSE;
         Integer targetFps = 40;
         Integer padLostLeaveSeconds = 30;
         Boolean askPlayers = Boolean.TRUE;
@@ -101,6 +109,14 @@ public final class SplitSettings {
                         if (read.separators != null) d.separators = read.separators;
                         else complete = false;
                         if (read.sleepNotice != null) d.sleepNotice = read.sleepNotice;
+                        else complete = false;
+                        if (read.spanMonitors != null) d.spanMonitors = read.spanMonitors;
+                        else complete = false;
+                        if (read.borderlessFullscreen != null) d.borderlessFullscreen = read.borderlessFullscreen;
+                        else complete = false;
+                        if (read.ownTargets != null) d.ownTargets = read.ownTargets;
+                        else complete = false;
+                        if (read.extraWindows != null) d.extraWindows = read.extraWindows;
                         else complete = false;
                         if (read.targetFps != null) d.targetFps = Math.max(15, Math.min(240, read.targetFps));
                         else complete = false;
@@ -196,6 +212,46 @@ public final class SplitSettings {
 
     public static void setSeparators(boolean on) {
         data().separators = on;
+        save();
+    }
+
+    /** Una ventana para todos los monitores, un monitor por jugador (opcion "spanMonitors" de split.json). */
+    public static boolean spanMonitors() {
+        return data().spanMonitors;
+    }
+
+    public static void setSpanMonitors(boolean on) {
+        data().spanMonitors = on;
+        save();
+    }
+
+    /** Pantalla completa sin bordes con F11 (opcion "borderlessFullscreen" de split.json). */
+    public static boolean borderlessFullscreen() {
+        return data().borderlessFullscreen;
+    }
+
+    public static void setBorderlessFullscreen(boolean on) {
+        data().borderlessFullscreen = on;
+        save();
+    }
+
+    /** Imagen propia por jugador (opcion "ownTargets" de split.json). */
+    public static boolean ownTargets() {
+        return data().ownTargets;
+    }
+
+    public static void setOwnTargets(boolean on) {
+        data().ownTargets = on;
+        save();
+    }
+
+    /** Una ventana propia para cada jugador extra (opcion "extraWindows" de split.json). */
+    public static boolean extraWindows() {
+        return data().extraWindows;
+    }
+
+    public static void setExtraWindows(boolean on) {
+        data().extraWindows = on;
         save();
     }
 

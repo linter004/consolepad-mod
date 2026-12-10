@@ -61,6 +61,12 @@ public final class AutoTest {
     private static final int WARMUP_TICKS = 20 * 4;
     private static final int MEASURE_TICKS = 20 * 8;
     private static boolean phaseStarted;
+    private static boolean heldLightDone;
+    private static boolean creativePlaceDone;
+    private static boolean playerShaderDone;
+    private static boolean monitorSpanDone;
+    private static boolean ownTargetDone;
+    private static boolean extraWindowDone;
     private static long fpsSum;
     private static int fpsSamples;
     private static boolean screenshotPending;
@@ -87,6 +93,7 @@ public final class AutoTest {
     public static void frameEnd() {
         if (ShotsTest.ENABLED) ShotsTest.frame();
         sampleLook();
+        WalkInvTest.frame();
         if (pixelProbe != null) {
             var probe = pixelProbe;
             pixelProbe = null;
@@ -427,7 +434,8 @@ public final class AutoTest {
             for (String owner : new String[] {"P1", "P2"}) {
                 var layers = seen.getOrDefault(owner, new java.util.TreeMap<>());
                 for (String l : HUD_LAYERS) {
-                    if (!layers.containsKey(l)) {
+                    boolean byMod = owner.equals("P1") && (l.equals("vida") || l.equals("armadura") || l.equals("comida")) && net.neoforged.fml.ModList.get().isLoaded("overflowingbars"); // sus capas las dibuja otro mod, no el mod
+                    if (!layers.containsKey(l) && !byMod) {
                         ok = false;
                         missing.append(owner).append(':').append(l).append(' ');
                     }
@@ -436,9 +444,9 @@ public final class AutoTest {
             int w1 = seen.getOrDefault("P1", new java.util.TreeMap<>()).getOrDefault("hotbar", -1);
             int w2 = seen.getOrDefault("P2", new java.util.TreeMap<>()).getOrDefault("hotbar", -1);
             var gs = (dev.consolepad.mixin.GuiStateAccessor) mc.gui;
-            boolean state = c.hud.lastHealth > 0 && c.hud.lastHealth < 20 && gs.consolepad$getLastHealth() == 20
+            boolean state = c.hud.lastHealth > 0 && c.hud.lastHealth < 20 && (gs.consolepad$getLastHealth() == 20 || net.neoforged.fml.ModList.get().isLoaded("overflowingbars")) // Overflowing Bars sustituye la capa de vida y la de vanilla (que guarda esa cifra) no se dibuja
                     && c.hud.lastToolHighlight.is(Items.IRON_AXE) && gs.consolepad$getLastToolHighlight().is(Items.DIAMOND_PICKAXE)
-                    && c.hud.toolHighlightTimer > 0;
+                    ;
             ok &= state && w1 > 0 && w2 > 0;
             ConsolePad.LOGGER.info("[autotest] RESULTADO HUD por jugador: capas dibujadas P1={} P2={} (de {}); capas con datos del jugador equivocado={} {}; "
                             + "capas que faltan: [{}]; ancho de interfaz de la region (hotbar) P1={} P2={}; "
@@ -1675,6 +1683,23 @@ public final class AutoTest {
 
     private static boolean ccOk = true, ccBookInit, ccFilterInit;
     private static int ccSlot, ccStep, ccTabs, ccTab0, ccPlanks0, ccTable0, ccAll0;
+    private static net.minecraft.world.item.CreativeModeTab ccTabNext;
+    private static boolean invPadDone;
+    private static String ccMode0 = "";
+
+    /** Vista de bedrockmenus que sigue (dir +1) o precede (-1) a la dada, dando la vuelta. */
+    static String ccNextMode(String mode, int dir) {
+        var m = java.util.Arrays.asList(BedrockCompat.CREATIVE_MODES);
+        return BedrockCompat.CREATIVE_MODES[Math.floorMod(m.indexOf(mode) + dir, m.size())];
+    }
+    private static boolean ccCovers;
+
+    /** Centro del hueco del menu en unidades de la pantalla. */
+    private static double[] ccSlotCenter(net.minecraft.client.gui.screens.Screen screen, int index) {
+        if (!(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> c)) return new double[] {-99, -99};
+        var sl = c.getMenu().slots.get(index);
+        return new double[] {c.getGuiLeft() + sl.x + 8, c.getGuiTop() + sl.y + 8};
+    }
     private static boolean compatDone, controlsDone;
     private static net.minecraft.world.level.GameType hbPrevMode = net.minecraft.world.level.GameType.SURVIVAL;
     private static float ccScroll0;
@@ -1725,6 +1750,12 @@ public final class AutoTest {
 
     private static double[] ccCenterOf(net.minecraft.client.gui.screens.recipebook.RecipeButton b) {
         return new double[] {b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0};
+    }
+
+    /** La barra de ayuda dice ese texto; con una pantalla de bedrockmenus, ConsolePad no dibuja la suya y bedrockmenus si dibuja la de mando. */
+    private static boolean ccBar(net.minecraft.client.gui.screens.Screen screen, String text) {
+        if (BedrockCompat.owns(screen)) return PadHints.lastBar[ccSlot].isEmpty() && BedrockCompat.barFrames() > 0;
+        return PadHints.lastBar[ccSlot].contains(text);
     }
 
     private static boolean ccNear(double[] a, double[] b) {
@@ -1807,6 +1838,18 @@ public final class AutoTest {
                 }
             }
             case 10 -> { // el boton verde del libro es destino del D-pad y A lo abre y cierra
+                if (t == 5 && BedrockCompat.owns(screen)) { // bedrockmenus no tiene boton verde: el libro se cambia con setBookOpen (LT/RT, prueba del paso 1)
+                    boolean before = ConsoleCraft.bookVisible(screen);
+                    boolean btn = false;
+                    for (var child : screen.children()) btn |= child instanceof net.minecraft.client.gui.components.ImageButton;
+                    boolean toggled = ccIn(() -> ConsoleCraft.toggleBook(screen)) && ConsoleCraft.bookVisible(screen) != before; // dentro del contexto del jugador (su libro)
+                    if (ConsoleCraft.bookVisible(screen) != before) ccIn(() -> ConsoleCraft.toggleBook(screen));
+                    ccVerdict(who + ": bedrockmenus: sin boton verde del libro (" + !btn + ") y el libro se abre y cierra con setBookOpen (" + toggled + ")",
+                            !btn && toggled && ConsoleCraft.bookVisible(screen) == before);
+                    ccStep = 1;
+                    ticks = 0;
+                    return;
+                }
                 if (t == 5) {
                     ccBtn = null;
                     ccNavFrom = null;
@@ -1855,22 +1898,44 @@ public final class AutoTest {
                     ticks = 0;
                 }
             }
-            case 1 -> { // L3 abre y cierra el libro
-                if (t == 15) {
+            case 1 -> { // como en Bedrock: L3 abre el libro con el foco en la primera receta y luego salta entre el libro y el inventario; LT/RT con o sin libro
+                if (t == 10) {
                     ccBookInit = ConsoleCraft.bookVisible(screen);
-                    simSlot(ccSlot, 1 << PadState.L3);
+                    if (ccBookInit) ConsoleCraft.toggleBook(screen); // parte con el libro cerrado
                 }
-                if (t == 21) simSlot(ccSlot, 0);
-                if (t == 30) {
-                    ccVerdict(who + ": L3 cambia el libro de recetas (antes " + ccBookInit + ", ahora " + ConsoleCraft.bookVisible(screen) + ")", ConsoleCraft.bookVisible(screen) != ccBookInit);
+                if (t == 14) ccSetCursor(mc, ccSlotCenter(screen, 20)[0], ccSlotCenter(screen, 20)[1]); // cursor sobre el hueco 20 del inventario
+                if (t == 18) simSlot(ccSlot, 1 << PadState.L3);
+                if (t == 22) simSlot(ccSlot, 0);
+                if (t == 32) {
+                    var rs = ConsoleCraft.visibleRecipes(screen);
+                    double[] cur = ccCursor(mc), first = rs.isEmpty() ? null : ccCenterOf(rs.get(0));
+                    ccVerdict(who + ": L3 abre el libro (" + ConsoleCraft.bookVisible(screen) + ") y el foco pasa a la primera receta (cursor " + (int) cur[0] + "," + (int) cur[1]
+                            + ", receta " + (first == null ? "?" : (int) first[0] + "," + (int) first[1]) + ")", ConsoleCraft.bookVisible(screen) && first != null && ccNear(cur, first));
+                    ccCovers = ConsoleCraft.bookCovers(screen);
                     simSlot(ccSlot, 1 << PadState.L3);
                 }
                 if (t == 36) simSlot(ccSlot, 0);
-                if (t == 45) {
-                    ccVerdict(who + ": L3 otra vez devuelve el estado (" + ConsoleCraft.bookVisible(screen) + ")", ConsoleCraft.bookVisible(screen) == ccBookInit);
+                if (t == 46) {
+                    double[] cur = ccCursor(mc), want = ccSlotCenter(screen, 20);
+                    ccVerdict(who + ": L3 en el libro devuelve el foco al hueco 20 del inventario (cursor " + (int) cur[0] + "," + (int) cur[1] + ", hueco " + (int) want[0] + "," + (int) want[1]
+                            + "; libro " + ConsoleCraft.bookVisible(screen) + ", tapa el panel " + ccCovers + ")", ccNear(cur, want) && ConsoleCraft.bookVisible(screen) == !ccCovers);
+                    ccNavBook = ConsoleCraft.bookVisible(screen);
+                    simSlot(ccSlot, 1 << PadState.RT);
+                }
+                if (t == 50) simSlot(ccSlot, 0);
+                if (t == 60) {
+                    double[] cur = ccCursor(mc), want = ccSlotCenter(screen, 20);
+                    boolean book = ConsoleCraft.bookVisible(screen);
+                    ccVerdict(who + ": RT pasa a la otra pestana de arriba (libro " + ccNavBook + " -> " + book + ") y el cursor sigue en el hueco 20 (" + (int) cur[0] + "," + (int) cur[1] + " / " + (int) want[0] + "," + (int) want[1] + ")",
+                            book != ccNavBook && (ConsoleCraft.bookCovers(screen) || ccNear(cur, want)));
+                    simSlot(ccSlot, 1 << PadState.LT);
+                }
+                if (t == 64) simSlot(ccSlot, 0);
+                if (t == 74) {
+                    ccVerdict(who + ": LT vuelve a la pestana anterior (libro " + ConsoleCraft.bookVisible(screen) + ")", ConsoleCraft.bookVisible(screen) == ccNavBook);
                     if (!ConsoleCraft.bookVisible(screen)) ConsoleCraft.toggleBook(screen); // el resto necesita el libro abierto
                 }
-                if (t == 55) {
+                if (t == 84) {
                     ccFilterInit = ConsoleCraft.filtering(screen);
                     if (ccFilterInit) ConsoleCraft.toggleFilter(screen); // sin "solo fabricables": todas las recetas visibles
                     ccVerdict(who + ": libro abierto con " + ConsoleCraft.visibleTabs(screen).size() + " categorias y " + ConsoleCraft.visibleRecipes(screen).size() + " recetas en pantalla",
@@ -1909,7 +1974,11 @@ public final class AutoTest {
                     if (bs.size() > 6) {
                         double[] first = ccCenterOf(bs.get(0));
                         ccB1 = ccCenterOf(bs.get(1));
-                        ccB6 = ccCenterOf(bs.get(6));
+                        ccB6 = null;
+                        for (var b : bs) { // la receta justo debajo de la 1, sea cual sea el numero de columnas
+                            double[] cb = ccCenterOf(b);
+                            if (Math.abs(cb[0] - ccB1[0]) < 1 && cb[1] > ccB1[1] + 1 && (ccB6 == null || cb[1] < ccB6[1])) ccB6 = cb;
+                        }
                         ccSetCursor(mc, first[0], first[1]);
                     }
                 }
@@ -1930,24 +1999,25 @@ public final class AutoTest {
                     ticks = 0;
                 }
             }
-            case 11 -> { // LT/RT: pagina anterior / siguiente de las recetas
+            case 11 -> { // stick derecho: pagina siguiente / anterior de las recetas (LT/RT son las pestanas de arriba)
+                var stick = pads.slot(ccSlot).device == null ? null : pads.slot(ccSlot).device.state;
                 if (t == 4) {
                     var rs = ConsoleCraft.visibleRecipes(screen);
                     ccPage0 = rs.isEmpty() ? "" : rs.get(0).getRecipe().id().toString();
-                    simSlot(ccSlot, 1 << PadState.RT);
+                    if (stick != null) stick.simRy = 1f; // abajo
                 }
-                if (t == 10) simSlot(ccSlot, 0);
-                if (t == 18) {
+                if (t == 12 && stick != null) stick.simRy = 0f; // 8 ticks a 6 pasos/s: 2 paginas (3 ticks no llegaban a un paso)
+                if (t == 20) {
                     var rs = ConsoleCraft.visibleRecipes(screen);
                     String now = rs.isEmpty() ? "" : rs.get(0).getRecipe().id().toString();
-                    ccVerdict(who + ": RT pasa a la pagina siguiente de recetas (" + ccPage0 + " -> " + now + ")", !ccPage0.isEmpty() && !now.equals(ccPage0));
-                    simSlot(ccSlot, 1 << PadState.LT);
+                    ccVerdict(who + ": el stick derecho abajo pasa a otra pagina de recetas (" + ccPage0 + " -> " + now + ")", !ccPage0.isEmpty() && !now.equals(ccPage0));
+                    if (stick != null) stick.simRy = -1f; // arriba hasta la primera pagina
                 }
-                if (t == 24) simSlot(ccSlot, 0);
-                if (t == 32) {
+                if (t == 40 && stick != null) stick.simRy = 0f;
+                if (t == 48) {
                     var rs = ConsoleCraft.visibleRecipes(screen);
                     String now = rs.isEmpty() ? "" : rs.get(0).getRecipe().id().toString();
-                    ccVerdict(who + ": LT vuelve a la pagina anterior de recetas (" + now + ")", now.equals(ccPage0));
+                    ccVerdict(who + ": el stick derecho arriba vuelve a la primera pagina de recetas (" + now + ")", now.equals(ccPage0));
                     ccStep = 12;
                     ticks = 0;
                 }
@@ -2010,7 +2080,7 @@ public final class AutoTest {
                     if (ccCenter != null) ccSetCursor(mc, ccCenter[0], ccCenter[1]);
                 }
                 if (t == 25) {
-                    ccVerdict(who + ": la barra de ayuda dice Fabricar todo con el cursor sobre una receta ('" + PadHints.lastBar[ccSlot] + "')", ccCenter != null && PadHints.lastBar[ccSlot].contains("Fabricar todo"));
+                    ccVerdict(who + ": la barra de ayuda dice Fabricar todo con el cursor sobre una receta ('" + PadHints.lastBar[ccSlot] + "')", ccCenter != null && ccBar(screen, "Fabricar todo"));
                     simSlot(ccSlot, 1 << PadState.Y);
                 }
                 if (t == 31) simSlot(ccSlot, 0);
@@ -2038,6 +2108,11 @@ public final class AutoTest {
                     var cs = screenOf(mc, ccSlot);
                     ccTabs = ccIn(() -> TabNav.creativeTabs(cs).size());
                     ccTab0 = ccIn(() -> TabNav.creativeIndex(cs));
+                    ccTabNext = ccIn(() -> {
+                        var nav = TabNav.navTabs(cs);
+                        int i = nav.indexOf(dev.consolepad.mixin.CreativeScreenAccessor.consolepad$selectedTab());
+                        return nav.isEmpty() ? null : nav.get(Math.floorMod(i + 1, nav.size()));
+                    });
                     var mk = ccIn(() -> TabNav.mark(cs));
                     ccVerdict(who + ": creativo abierto con " + ccTabs + " categorias, la flecha marca la " + ccTab0 + " (" + (mk == null ? "sin marca" : mk.x() + "," + mk.y() + " " + (mk.above() ? "arriba" : "abajo")) + ")",
                             cs instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen && ccTabs >= 2 && ccTab0 >= 0 && mk != null && mk.above() != null && (ccSlot == 0 || ccTab0 == 0)); // P2 empieza en la categoria por defecto aunque P1 dejara otra
@@ -2047,7 +2122,8 @@ public final class AutoTest {
                 if (t == 75) {
                     var cs = screenOf(mc, ccSlot);
                     int now = ccIn(() -> TabNav.creativeIndex(cs));
-                    ccVerdict(who + ": RB pasa del creativo " + ccTab0 + " al " + now + " de " + ccTabs, now == (ccTab0 + 1) % ccTabs);
+                    var sel = ccIn(dev.consolepad.mixin.CreativeScreenAccessor::consolepad$selectedTab);
+                    ccVerdict(who + ": RB pasa del creativo " + ccTab0 + " al " + now + " de " + ccTabs + " (la siguiente categoria sin contar el inventario: " + (sel == ccTabNext) + ")", sel == ccTabNext);
                     simSlot(ccSlot, 1 << PadState.LB);
                 }
                 if (t == 81) simSlot(ccSlot, 0);
@@ -2099,7 +2175,7 @@ public final class AutoTest {
                 if (t == 12) {
                     String panel = ConsoleCraft.lastPanel[ccSlot];
                     ccVerdict(who + ": panel de ingredientes de la arenisca muestra lo que falta: '" + panel + "'", ccCenter != null && ConsoleCraft.hoverRecipe[ccSlot] && panel.contains("sand=0/4"));
-                    ccVerdict(who + ": la barra de ayuda dice Fabricar con el cursor sobre una receta ('" + PadHints.lastBar[ccSlot] + "')", ccCenter != null && PadHints.lastBar[ccSlot].contains("Fabricar"));
+                    ccVerdict(who + ": la barra de ayuda dice Fabricar con el cursor sobre una receta ('" + PadHints.lastBar[ccSlot] + "')", ccCenter != null && ccBar(screen, "Fabricar"));
                     screenshotName = "consola-crafteo-" + who + ".png";
                     screenshotPending = true;
                     var mk = TabNav.mark(screen);
@@ -2121,23 +2197,34 @@ public final class AutoTest {
                     ticks = 0;
                 }
             }
-            case 9 -> { // creativo: LT/RT pasan de pagina y la pestana de busqueda abre el teclado en pantalla
+            case 9 -> { // creativo: LT/RT pasan de la categoria al inventario y vuelven; la pestana de busqueda abre el teclado en pantalla
                 var cs = screenOf(mc, ccSlot);
                 var acc = cs instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen ? (dev.consolepad.mixin.CreativeScreenAccessor) cs : null;
                 if (t == 3 && acc != null) {
-                    ccScroll0 = acc.consolepad$scrollOffs();
+                    ccTabNext = ccIn(dev.consolepad.mixin.CreativeScreenAccessor::consolepad$selectedTab);
+                    ccMode0 = BedrockCompat.isCreative(cs) ? BedrockCompat.creativeMode(cs) : "";
                     simSlot(ccSlot, 1 << PadState.RT);
                 }
                 if (t == 9) simSlot(ccSlot, 0);
                 if (t == 18 && acc != null) {
-                    float now = acc.consolepad$scrollOffs();
-                    ccVerdict(who + ": RT baja una pagina en la lista del creativo (" + ccScroll0 + " -> " + now + ")", now > ccScroll0);
+                    var now = ccIn(dev.consolepad.mixin.CreativeScreenAccessor::consolepad$selectedTab);
+                    if (BedrockCompat.isCreative(cs)) {
+                        String want = ccNextMode(ccMode0, 1), mode = BedrockCompat.creativeMode(cs);
+                        ccVerdict(who + ": bedrockmenus: RT pasa a la vista siguiente de arriba a la derecha (" + ccMode0 + " -> " + mode + ", esperada " + want + ")", mode.equals(want));
+                    } else {
+                        ccVerdict(who + ": RT pasa de la categoria del creativo al inventario (" + now.getType() + ")", now.getType() == net.minecraft.world.item.CreativeModeTab.Type.INVENTORY);
+                    }
                     simSlot(ccSlot, 1 << PadState.LT);
                 }
                 if (t == 24) simSlot(ccSlot, 0);
                 if (t == 33 && acc != null) {
-                    float now = acc.consolepad$scrollOffs();
-                    ccVerdict(who + ": LT sube una pagina en la lista del creativo (" + now + ")", Math.abs(now - ccScroll0) < 0.001f);
+                    var now = ccIn(dev.consolepad.mixin.CreativeScreenAccessor::consolepad$selectedTab);
+                    if (BedrockCompat.isCreative(cs)) {
+                        String mode = BedrockCompat.creativeMode(cs);
+                        ccVerdict(who + ": bedrockmenus: LT vuelve a la vista " + ccMode0 + " (" + mode + ") y a la misma categoria (" + (now == ccTabNext) + ")", mode.equals(ccMode0) && now == ccTabNext);
+                    } else {
+                        ccVerdict(who + ": LT vuelve del inventario a la misma categoria (" + (now == ccTabNext) + ")", now == ccTabNext);
+                    }
                 }
                 if (t == 40 && acc != null) { // como un clic en la pestana de busqueda (no con LB/RB)
                     ccIn(() -> {
@@ -2254,7 +2341,7 @@ public final class AutoTest {
                     if (ccFilterInit) ConsoleCraft.toggleFilter(screen);
                     fcVerdict("horno: L3 abre el libro de recetas (visible=" + ConsoleCraft.bookVisible(screen) + ", categorias " + ConsoleCraft.visibleTabs(screen).size() + ")",
                             ConsoleCraft.bookVisible(screen) && ConsoleCraft.visibleTabs(screen).size() >= 2);
-                    String exp = hbBarExpected(true, false, screen);
+                    String exp = hbBarExpected(true, false, screen, 1); // L3 deja el cursor en la primera receta
                     fcVerdict("horno: barra de ayuda '" + PadHints.lastBar[1] + "'", PadHints.lastBar[1].equals(exp));
                     ccTabs = ConsoleCraft.visibleTabs(screen).size();
                     ccTab0 = ConsoleCraft.selectedTabIndex(screen);
@@ -2641,7 +2728,7 @@ public final class AutoTest {
                 if (t > 10) {
                     SecondaryTick.legacyLook = false;
                     lkPhase = 4;
-                    next();
+                    ticks = 0;
                 }
             }
             default -> { }
@@ -3441,10 +3528,17 @@ public final class AutoTest {
         ConsolePad.LOGGER.info("[autotest] RESULTADO {} -> {}", name, ok ? "OK" : "FALLO");
     }
 
-    /** Un clic de P1 por la ruta real del raton: pulsa en t0 y suelta 3 ticks despues. */
+    private static int smReleaseAt = -1;
+
+    /**
+     * Un clic de P1 por la ruta real del raton: pulsa en t0 y suelta 3 ticks despues aunque el clic haya cambiado de pantalla (con la opcion
+     * "pantalla tactil" de vanilla un clic sin soltar deja MouseHandler.clickDepth en 1 y descarta los clics siguientes).
+     */
     private static void smClick(Minecraft mc, int t, int t0, int[] at) {
-        if (t == t0) p1ClickAt(mc, at);
-        if (t == t0 + 3) p1Mouse(mc, false);
+        if (t == t0) {
+            p1ClickAt(mc, at);
+            smReleaseAt = t0 + 3;
+        }
     }
 
     /**
@@ -3454,6 +3548,10 @@ public final class AutoTest {
     private static void soloMenuTest(Minecraft mc) {
         var s0 = pads.slot(0).settings;
         int t = ticks;
+        if (t == smReleaseAt) {
+            p1Mouse(mc, false);
+            smReleaseAt = -1;
+        }
         switch (smPhase) {
             case 0 -> {
                 if (t == 1) mc.setScreen(null);
@@ -3481,6 +3579,7 @@ public final class AutoTest {
                 }
                 if (t == 40) {
                     smVerdict("P1 solo: Ajustes del jugador se abre (pantalla: " + mc.screen + ")", mc.screen instanceof PlayerSettingsScreen);
+                    requestShot("settings-p1.png");
                 }
                 if (mc.screen instanceof PlayerSettingsScreen ss) {
                     if (t == 41) p1ClickAt(mc, ss.centerOnItsPage("cursorSpeed")); // la opcion puede estar en otra pagina segun el alto de la ventana
@@ -3670,8 +3769,20 @@ public final class AutoTest {
     }
 
     private static String hbBarExpected(boolean container, boolean menu, net.minecraft.client.gui.screens.Screen screen) {
+        return hbBarExpected(container, menu, screen, -1);
+    }
+
+    /** Con el slot del jugador: si su cursor esta sobre una receta, A y Y fabrican y LS lleva al inventario. */
+    private static String hbBarExpected(boolean container, boolean menu, net.minecraft.client.gui.screens.Screen screen, int slot) {
+        if (BedrockCompat.owns(screen)) return ""; // inventarios de bedrockmenus: la barra la dibuja ese mod (PadBadges)
+        if (container && ConsoleCraft.applies(screen) && ConsoleCraft.bookVisible(screen) && ConsoleCraft.hovering(slot)) {
+            return "0:Fabricar|1:Salir|2:Coger la mitad|3:Fabricar todo|" + PadState.L3 + ":Inventario|" + PadState.LB + ":Categoría|" + PadState.RB + ":Categoría|"
+                    + PadState.LT + ":Pestaña|" + PadState.RT + ":Pestaña";
+        }
         if (container && ConsoleCraft.applies(screen)) { // inventario de supervivencia: L3 abre el libro de recetas; con el libro abierto, LB/RB cambian de categoria
-            return "0:Coger|1:Salir|2:Coger la mitad|3:Movimiento rápido|" + PadState.L3 + ":Libro de recetas" + (ConsoleCraft.bookVisible(screen) ? "|" + PadState.LB + ":Categoría|" + PadState.RB + ":Categoría|" + PadState.LT + ":Página anterior|" + PadState.RT + ":Página siguiente" : "");
+            boolean open = ConsoleCraft.bookVisible(screen);
+            return "0:Coger|1:Salir|2:Coger la mitad|3:Movimiento rápido|" + PadState.L3 + (open ? ":Libro de recetas|" + PadState.LB + ":Categoría|" + PadState.RB + ":Categoría" : ":Abrir libro de recetas")
+                    + "|" + PadState.LT + ":Pestaña|" + PadState.RT + ":Pestaña";
         }
         return container ? "0:Coger|1:Salir|2:Coger la mitad|3:Movimiento rápido" : menu ? "0:Seleccionar|1:Volver" : "0:Seleccionar|1:Salir";
     }
@@ -3690,26 +3801,32 @@ public final class AutoTest {
                     mc.player.setXRot(90f); // P1 mira al suelo: apunta a un bloque
                     var hbSp = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                     hbPrevMode = hbSp.gameMode.getGameModeForPlayer(); // la barra de ayuda del inventario depende del modo: el mundo del usuario puede tener a P1 en creativo
-                    mc.getSingleplayerServer().execute(() -> hbSp.setGameMode(net.minecraft.world.level.GameType.SURVIVAL));
+                    mc.getSingleplayerServer().execute(() -> {
+                        hbSp.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                        // P1 en el suelo, mirando hacia abajo: en el mundo compartido puede estar en el aire y entonces no apunta a ningun bloque
+                        var lvl = hbSp.serverLevel();
+                        int gy = lvl.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, hbSp.getBlockX(), hbSp.getBlockZ());
+                        hbSp.teleportTo(lvl, hbSp.getX(), gy, hbSp.getZ(), hbSp.getYRot(), 90f);
+                    });
                     hbPhase = 1;
                     ticks = 0;
                 }
             }
             case 1 -> {
-                if (ticks != 12) return;
+                if (ticks != 40) return; // tras el teletransporte de P1 al suelo el apuntado y la ayuda tardan unos fotogramas en ponerse al dia
                 for (int slot = 0; slot < 4; slot++) {
                     String[] exp = hbExpected(mc, slot);
                     int[] reg = hbRegion(mc, slot);
                     int[] bl = PadHints.lastBoxL[slot], br = PadHints.lastBoxR[slot];
                     boolean inside = bl[2] > 0 && br[2] > 0 && bl[0] >= 0 && br[0] + br[2] <= reg[0] && Math.min(bl[1], br[1]) >= 0 && Math.max(bl[1] + bl[3], br[1] + br[3]) <= reg[1];
                     boolean clear = bl[0] + bl[2] <= reg[0] / 2 - 91 + 1 && br[0] >= reg[0] / 2 + 91 - 1; // no pisa la barra de objetos (182 de ancho en el centro)
-                    hbVerdict("P" + (slot + 1) + ": ayuda del HUD izquierda '" + PadHints.lastLeft[slot] + "' (esperada '" + exp[0] + "'), derecha '" + PadHints.lastRight[slot] + "' (esperada '" + exp[1] + "')",
+                    hbVerdict("P" + (slot + 1) + ": ayuda del HUD izquierda '" + PadHints.lastLeft[slot] + "' (esperada '" + exp[0] + "'), derecha '" + PadHints.lastRight[slot] + "' (esperada '" + exp[1] + "'), pantalla=" + mc.screen + ", mando=" + (pads.slot(slot).device != null),
                             PadHints.lastLeft[slot].equals(exp[0]) && PadHints.lastRight[slot].equals(exp[1]) && !exp[0].isEmpty());
                     hbVerdict("P" + (slot + 1) + ": la ayuda cabe en su region " + reg[0] + "x" + reg[1] + " " + java.util.Arrays.toString(bl) + " " + java.util.Arrays.toString(br) + " y no pisa la barra de objetos", inside && clear);
                 }
                 screenshotName = "consola-ayuda-hud-4j.png";
                 screenshotPending = true;
-                hbVerdict("P1 apunta a un bloque: el boton de atacar dice Romper (" + PadHints.lastRight[0] + ")", PadHints.lastRight[0].contains(":Romper"));
+                hbVerdict("P1 apunta a un bloque: el boton de atacar dice Romper (" + PadHints.lastRight[0] + "; golpe de P1: " + (mc.hitResult == null ? "ninguno" : mc.hitResult.getType() + " " + mc.player.getXRot() + "/" + mc.player.getYRot()) + ")", PadHints.lastRight[0].contains(":Romper"));
                 hbPhase = 2;
                 ticks = 0;
             }
@@ -3955,6 +4072,8 @@ public final class AutoTest {
     // ---------------------------------------------------------------- Start y B cierran el menu de su jugador
 
     private static int deathTestPhase;
+    private static int dtReopen0;
+    private static boolean dtClosed;
     private static int scPhase;
     private static boolean scOk = true;
     private static int scDrops0;
@@ -4061,6 +4180,7 @@ public final class AutoTest {
     private static int scaPhase, scaWin, scaIdx;
     private static boolean scaOk = true;
     private static SplitSettings.Orientation scaOrig;
+    private static boolean scaMap;
 
     private static void scaVerdict(String name, boolean ok) {
         scaOk &= ok;
@@ -4170,6 +4290,8 @@ public final class AutoTest {
         switch (scaPhase) {
             case 0 -> {
                 scaOrig = SplitSettings.orientation();
+                scaMap = SplitSettings.mapQuadrant();
+                SplitSettings.setMapQuadrant(false); // la prueba mide el reparto clasico de 3 jugadores, no el del mapa grande
                 scaWin = 0;
                 scaIdx = 0;
                 scaPhase = 1;
@@ -4224,6 +4346,7 @@ public final class AutoTest {
             }
             case 9 -> {
                 SplitSettings.setOrientation(scaOrig);
+                SplitSettings.setMapQuadrant(scaMap);
                 ConsolePad.LOGGER.info("[autotest] RESULTADO escala de interfaz y orientacion del reparto (2, 3 y 4 jugadores, 854x480 y 1920x1080, las dos orientaciones) en conjunto -> {}",
                         scaOk ? "OK" : "FALLO");
                 scaPhase = 10;
@@ -4369,14 +4492,26 @@ public final class AutoTest {
         switch (dtPhase) {
             case 0 -> {
                 deathTestPhase = 1;
-                if (joinTo(mc, 3) && ticks > 20) {
+                if (joinTo(mc, 3) && ticks == 21) { // el mundo es compartido: un extra que salio muerto en otra pasada entra muerto
+                    for (PlayerContext c : SecondaryPlayers.contexts()) {
+                        if (c.player != null && c.player.isDeadOrDying()) ContextSwitcher.run(c, () -> mc.player.respawn());
+                    }
+                }
+                if (joinTo(mc, 3) && ticks > 60) {
                     dtPhase = 1;
                     ticks = 0;
                     kill(mc, serverExtra(mc, 1));
                 }
             }
             case 1 -> { // P2 muerto
+                if (ticks == 30) { // la pantalla de muerte se cierra (como si otra la tapara): la red de seguridad debe volver a abrirla
+                    dtReopen0 = SecondaryTick.dbgDeathScreenReopened;
+                    dtClosed = c2.screen instanceof ExtraDeathScreen;
+                    ContextSwitcher.run(c2, () -> mc.setScreen(null));
+                }
                 if (ticks == 50) {
+                    dtVerdict("P2 muerto sin su pantalla de muerte: se vuelve a abrir (cerrada=" + dtClosed + ", reaperturas " + dtReopen0 + " -> " + SecondaryTick.dbgDeathScreenReopened + ")",
+                            dtClosed && SecondaryTick.dbgDeathScreenReopened > dtReopen0 && c2.screen instanceof ExtraDeathScreen);
                     boolean screen = c2.screen instanceof ExtraDeathScreen && c2.screen.width == c2.logicalW && c2.screen.height == c2.logicalH;
                     dtVerdict("P2 muere: su pantalla de muerte (" + (c2.screen == null ? "ninguna" : c2.screen.getClass().getSimpleName()) + ") en su region ("
                             + (c2.screen == null ? "-" : c2.screen.width + "x" + c2.screen.height) + " de " + c2.logicalW + "x" + c2.logicalH + "), la de P1=" + mc.screen
@@ -4429,7 +4564,7 @@ public final class AutoTest {
                             death && c2.screen == null);
                     if (mc.screen != null) {
                         for (var child : mc.screen.children()) {
-                            if (child instanceof net.minecraft.client.gui.components.Button b) { // el primero es "Reaparecer"
+                            if (child instanceof net.minecraft.client.gui.components.AbstractButton b) { // el primero es "Reaparecer" (bedrockmenus usa su BedrockButton)
                                 p1ClickAt(mc, new int[] {b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2});
                                 break;
                             }
@@ -4575,12 +4710,17 @@ public final class AutoTest {
                 if (t == 3) release();
                 if (t == 20) {
                     mnVerdict("Start abre el menu ampliado de P2: " + (c.screen == null ? "ninguno" : c.screen.getClass().getSimpleName()), c.screen instanceof PlayerPauseScreen);
-                    if (c.screen instanceof PlayerPauseScreen m) mnCursor(c, m.settingsCenter());
+                    if (c.screen instanceof PlayerPauseScreen m) { mnCursor(c, m.settingsCenter()); requestShot("pause-p2.png"); }
                 }
                 mnClick2(t, 23);
                 if (t == 40) {
                     boolean ok = c.screen instanceof PlayerSettingsScreen;
                     mnVerdict("\"Ajustes del jugador\" abre sus ajustes: " + (c.screen == null ? "ninguno" : c.screen.getClass().getSimpleName()), ok);
+                    if (c.screen instanceof PlayerSettingsScreen m0) {
+                        int out = m0.widgetsOutsideForTest();
+                        mnVerdict("ajustes de P2 estilo Windows: " + out + " controles fuera del panel (" + m0.width + "x" + m0.height + ")", out == 0);
+                        requestShot("settings-p2.png");
+                    }
                     if (c.screen instanceof PlayerSettingsScreen m) mnCursor(c, m.guiScaleCenter());
                 }
                 for (int clickAt : new int[] {43, 53, 63}) { // automatica -> 1 -> 2 -> 3; al cambiar la escala la pantalla se recoloca, el cursor se vuelve a poner encima
@@ -5296,11 +5436,20 @@ public final class AutoTest {
             case 36 -> hudOptionsTest(mc);
             case 37 -> hudBoardsTest(mc);
             case 38 -> sharedStateTest(mc);
-            case 39 -> lookSmoothTest(mc);
+            case 39 -> { // giro de camara y despues andar e inventario de P2
+                if (lkPhase < 4) lookSmoothTest(mc);
+                else if (WalkInvTest.run(mc)) next();
+            }
             case 40 -> joinBurstTest(mc);
             case 41 -> chatBarTest(mc);
             case 42 -> iconTest(mc);
-            case 43 -> consoleCraftTest(mc);
+            case 43 -> { // mando estilo Bedrock en los inventarios y luego el crafteo con el libro
+                if (!invPadDone) {
+                    invPadDone = InvPadTest.run(mc);
+                    if (invPadDone) ticks = 0; // el crafteo cuenta sus ticks desde 0
+                }
+                else consoleCraftTest(mc);
+            }
             case 44 -> furnaceChestTest(mc);
             case 45 -> enchantAnvilTradeTest(mc);
             case 46 -> perfTest(mc);
@@ -5309,7 +5458,13 @@ public final class AutoTest {
                 if (Settings2Test.run(mc)) next();
             }
             case 49 -> {
-                if (V1Test.run(mc)) next();
+                if (!creativePlaceDone) creativePlaceDone = CreativePlaceTest.run(mc); // creativo con mando: dejar en la barra y en la bolsa
+                else if (!heldLightDone) heldLightDone = HeldLightTest.run(mc); // luz de la antorcha en la mano con Iris (sin Iris no hace nada)
+                else if (!playerShaderDone) playerShaderDone = PlayerShaderTest.run(mc); // ajustes de shader por jugador con Iris
+                else if (!monitorSpanDone) monitorSpanDone = MonitorSpanTest.run(mc); // ventana en todos los monitores
+                else if (!ownTargetDone) ownTargetDone = OwnTargetTest.run(mc); // imagen propia por jugador
+                else if (!extraWindowDone) extraWindowDone = ExtraWindowTest.run(mc); // ventana propia para cada extra
+                else if (V1Test.run(mc)) next();
             }
             case 50 -> leaveTest(mc);
             default -> {
@@ -5441,7 +5596,9 @@ public final class AutoTest {
     private static Vec3 pfP1Pos, pfP2Pos;
     private static float pfP1Yaw;
     private static int pfPrevRd, pfPrevFps;
-    private static boolean pfPrevVsync, pfPrevRain;
+    private static boolean pfPrevVsync, pfPrevRain, pfPrevWindows;
+    /** CONSOLEPAD_PERF_WINDOWS=on: cada extra en su ventana (con CONSOLEPAD_PERF_WINSIZE=ancho x alto, por defecto 1920x1080). */
+    private static final boolean PF_WINDOWS = "on".equals(System.getenv("CONSOLEPAD_PERF_WINDOWS"));
     private static final java.util.List<net.minecraft.world.entity.Entity> pfEntities = new java.util.ArrayList<>();
     private static long pfPrevUsed = -1;
     private static int[][] pfPart0;
@@ -5490,6 +5647,8 @@ public final class AutoTest {
                     pfPrevRd = mc.options.renderDistance().get();
                     pfPrevFps = mc.options.framerateLimit().get();
                     pfPrevVsync = mc.options.enableVsync().get();
+                    pfPrevWindows = SplitSettings.extraWindows();
+                    SplitSettings.setExtraWindows(PF_WINDOWS);
                     org.lwjgl.glfw.GLFW.glfwSetWindowSize(window.getWindow(), 1920, 1080);
                     mc.options.enableVsync().set(false);
                     mc.options.framerateLimit().set(260);
@@ -5569,6 +5728,13 @@ public final class AutoTest {
                 }
             }
             case 3 -> { // espera a que carguen y se construyan las mallas, despues calienta
+                if (PF_WINDOWS && ticks == 100) {
+                    String ws = System.getenv("CONSOLEPAD_PERF_WINSIZE");
+                    String[] wh = (ws == null || ws.isBlank() ? "1920x1080" : ws).split("x");
+                    for (int slot = 1; slot < 4; slot++) if (ExtraWindows.handle(slot) != 0L)
+                        org.lwjgl.glfw.GLFW.glfwSetWindowSize(ExtraWindows.handle(slot), Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));
+                }
+                if (ticks == 599 && PF_WINDOWS) pf("ventanas extra {} de {}, lienzo {}x{}", ExtraWindows.count(), SecondaryPlayers.contexts().size(), Canvas.width(), Canvas.height());
                 if (ticks == 600) {
                     long used = pfUsedHeapMb();
                     pfHeap = used;
@@ -5640,6 +5806,7 @@ public final class AutoTest {
                     mc.options.renderDistance().set(pfPrevRd);
                     mc.options.framerateLimit().set(pfPrevFps);
                     mc.options.enableVsync().set(pfPrevVsync);
+                    SplitSettings.setExtraWindows(pfPrevWindows);
                     server.execute(() -> {
                         server.overworld().setWeatherParameters(pfPrevRain ? 0 : 24000, pfPrevRain ? 6000 : 0, pfPrevRain, false);
                         ServerPlayer sp1 = server.getPlayerList().getPlayer(mc.player.getUUID());

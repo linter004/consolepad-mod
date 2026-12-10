@@ -25,6 +25,8 @@ public final class CoopTest {
     private static float hp0;
     private static int dirt1;
     private static boolean wheelPageOk;
+    private static boolean mapOpen, mapClicked;
+    private static int mapPlaced0, mapPlacedNow;
 
     private CoopTest() {}
 
@@ -61,7 +63,7 @@ public final class CoopTest {
         var d = ConsolePad.PADS.slot(1).device;
         if (d == null) return;
         int tt = t - start;
-        double a = index * Math.PI * 2 / 3; // la pagina de la rueda tiene 3 entradas
+        double a = index * Math.PI * 2 / 4; // la pagina cooperativa de la rueda tiene 4 entradas
         if (tt == 0) d.state.simDown = 1 << wheelBtn;
         if (tt == 4 && page == 1) d.state.simDown = (1 << wheelBtn) | (1 << PadState.RB);
         if (tt == 7) d.state.simDown = 1 << wheelBtn;
@@ -208,7 +210,27 @@ public final class CoopTest {
                     Minimap.drawn[0] > 0 && Minimap.lastColored[0] > 300 && Minimap.lastDots[0] >= 1);
             ConsolePad.PADS.slot(0).settings.showMinimap = false;
         }
-        if (t == 270) {
+        // ---- mapa desde la rueda: P2 lo abre, pone un marcador en el centro con A y lo quita con X
+        if (t == 272) Coop.run(1, Coop.PREFIX + "map");
+        if (t == 285) {
+            mapOpen = c.screen instanceof MapScreen;
+            mapPlaced0 = Coop.markerCount(1);
+            mapClicked = c.screen instanceof MapScreen ms && ms.clickCenterForTest(0);
+        }
+        if (t == 288) AutoTest.requestShot("map-p2.png");
+        if (t == 290) {
+            mapPlacedNow = Coop.markerCount(1);
+            boolean onMap = false;
+            for (Coop.Waypoint w : Coop.waypoints()) if (w.slot() == 1) onMap = true;
+            check("cooperativo: \"Mapa\" de la rueda abre el mapa de P2 (" + mapOpen + ") y A pone un marcador (" + mapPlaced0 + " -> " + mapPlacedNow + ", en la lista=" + onMap + ")",
+                    mapOpen && mapClicked && mapPlaced0 == 0 && mapPlacedNow == 1 && onMap);
+            if (c.screen instanceof MapScreen ms) ms.clickCenterForTest(1);
+        }
+        if (t == 295) {
+            check("cooperativo: X en el mapa quita el marcador (" + Coop.markerCount(1) + ")", Coop.markerCount(1) == 0);
+            ContextSwitcher.run(c, () -> mc.setScreen(null));
+        }
+        if (t == 300) {
             server.execute(() -> {
                 restore(sp1, inv1);
                 restore(sp2, inv2);

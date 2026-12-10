@@ -31,6 +31,15 @@ public final class PadSetupScreen extends Screen implements PlayerScreen {
     @Override
     protected void init() {
         addRenderableWidget(Button.builder(I18n.lit("Listo"), b -> this.onClose()).bounds(this.width / 2 - 50, this.height - 24, 100, 20).build());
+        addRenderableWidget(Button.builder(p1Label(), b -> {
+            SplitSettings.setP1Keyboard(!SplitSettings.p1Keyboard()); // global: P1 con teclado y raton o con mando
+            java.util.Arrays.fill(claimed, false);
+            b.setMessage(p1Label());
+        }).bounds(4, this.height - 24, Math.min(190, this.width / 2 - 60), 20).build());
+    }
+
+    private static Component p1Label() {
+        return I18n.lit(I18n.tr("Jugador 1: ") + (SplitSettings.p1Keyboard() ? I18n.tr("teclado y ratón") : I18n.tr("mando")));
     }
 
     @Override
@@ -55,7 +64,7 @@ public final class PadSetupScreen extends Screen implements PlayerScreen {
             return;
         }
         int q = -1;
-        for (int i = 0; i < claimed.length; i++) if (!claimed[i]) { q = i; break; }
+        for (int i = SplitSettings.p1Keyboard() ? 1 : 0; i < claimed.length; i++) if (!claimed[i]) { q = i; break; } // con P1 en teclado y raton, el primer cuadrante es de P2
         if (q < 0) return;
         if (own == null || own.index != q) pads.assign(d, q);
         claimed[q] = true;
@@ -110,6 +119,11 @@ public final class PadSetupScreen extends Screen implements PlayerScreen {
             cell[i] = new int[] {x, y, qw, qh};
             drawCell(g, i, x, y, qw, qh);
         }
+        java.util.List<String> unmapped = ConsolePad.PADS.unmappedJoysticks();
+        if (!unmapped.isEmpty()) { // un dispositivo conectado que GLFW no reconoce como mando
+            String msg = I18n.fmt("Sin reconocer como mando: {0}", unmapped.get(0)) + (unmapped.size() > 1 ? " +" + (unmapped.size() - 1) : "");
+            g.drawCenteredString(this.font, this.font.plainSubstrByWidth(msg, this.width - 8), this.width / 2, this.height - 50, 0xFFFF7070);
+        }
         int free = 0;
         for (PadManager.Device d : ConsolePad.PADS.allDevices()) if (ConsolePad.PADS.slotOfDevice(d) == null) free++;
         if (free > 0) {
@@ -125,7 +139,7 @@ public final class PadSetupScreen extends Screen implements PlayerScreen {
         int border = claimed[i] ? 0xFF55FF55 : on ? 0xFF9A9A9A : 0xFF4A4A4A;
         g.fill(x, y, x + w, y + h, border);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, claimed[i] ? 0xFF1C2C1C : 0xFF1C1C2C);
-        String who = I18n.fmt("Jugador {0}", i + 1);
+        String who = I18n.fmt("Jugador {0}", i + 1) + (i == 0 && SplitSettings.p1Keyboard() ? " · " + I18n.tr("teclado y ratón") : "");
         g.drawString(this.font, who, x + 6, y + 5, claimed[i] ? 0xFF55FF55 : 0xFFFFFFFF, false);
         ControlsLayout.Kind kind = ControlsLayout.kindFor(d, s.settings.iconStyle);
         int footer = 14;

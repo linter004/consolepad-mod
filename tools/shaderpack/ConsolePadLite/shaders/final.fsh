@@ -13,13 +13,17 @@
 #define WARMTH 0.00 //[-0.06 -0.03 0.00 0.03 0.06]
 
 uniform sampler2D colortex0;
+// Saturacion propia del jugador de esta vista (ConsolePad; 0 = la del pack).
+uniform vec4 consolepadPlayer;
 varying vec2 invView;
 
 void main() {
     vec3 c = texture2D(colortex0, gl_FragCoord.xy * invView).rgb;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
-    const float sk = SATURATION * CONTRAST;
+    float sat = consolepadPlayer.z > 0.5 ? consolepadPlayer.z : SATURATION;
+    float sk = sat * CONTRAST;
     c = c * sk + vec3(l * (CONTRAST - sk) + 0.5 * (1.0 - CONTRAST));
     c *= vec3(1.0 + WARMTH, 1.0, 1.0 - WARMTH);
+    if (consolepadPlayer.x > 2.5) c = texture2D(colortex0, gl_FragCoord.xy * invView).rgb; // shader apagado para este jugador
     gl_FragColor = vec4(c, 1.0);
 }

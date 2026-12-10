@@ -114,6 +114,7 @@ public final class Settings2Test {
                 { String pl = perfLogic(); check("rendimiento: entidades a la mitad en el mundo de quien tiene un menu, particulas adelgazadas con presion alta y modo ahorro - " + (pl == null ? "OK" : pl), pl == null); }
                 { String ie = I18nTest.spanishUnchanged(mc); check("idiomas: con el espanol forzado salen los textos de siempre y con el ingles se traducen (plantillas y nombre de fabrica incluidos) - " + (ie == null ? "OK" : ie), ie == null); }
                 { String il = I18nTest.englishLeftovers(mc); check("idiomas: en ingles no queda ningun texto en espanol en las pantallas, ayudas, nombres de botones ni avisos - " + (il == null ? "OK" : il), il == null); }
+                { String mm = MultiMonitor.selfTest(); check("un monitor por jugador: 1-4 jugadores en 1, 2 y 2x2 monitores (tambien de tamanos distintos), paso a GUI y rectangulo de todos - " + (mm == null ? "OK" : mm), mm == null); }
                 { String a1 = SplitSeparators.selfTest(), a2 = LowHealthFlash.selfTest(), a3 = SleepNotice.selfTest(); check("estetica: bordes entre regiones, destello con poca vida y aviso de dormir (logica) - " + (a1 == null && a2 == null && a3 == null ? "OK" : a1 + " / " + a2 + " / " + a3), a1 == null && a2 == null && a3 == null); }
                 {
                     var cs = new PadSettings();
@@ -631,6 +632,8 @@ public final class Settings2Test {
     private static int rumbleBefore;
     private static float rumbleVib;
 
+    private static boolean infoSeparators0 = true;
+
     private static boolean infoTest(Minecraft mc) {
         PlayerContext c = SecondaryPlayers.context(1);
         PadSettings s0 = ConsolePad.PADS.slot(0).settings, s1 = ConsolePad.PADS.slot(1).settings;
@@ -645,6 +648,8 @@ public final class Settings2Test {
             s1.brightness = 1f; // brillo propio de cada jugador
             LowHealthFlash.resetForTest();
             java.util.Arrays.fill(SplitDiag.hotbarTinted, 0);
+            infoSeparators0 = SplitSettings.separators(); // el usuario puede haberla apagado jugando: la prueba la enciende y la deja como estaba
+            SplitSettings.setSeparators(true);
             s0.showBedMarker = true; // P1 tambien marca su cama (a 60 bloques) y P2 tiene poca vida
             {
                 var srv = mc.getSingleplayerServer();
@@ -722,6 +727,7 @@ public final class Settings2Test {
         {
             var colorsOk = SplitSeparators.lastColors.length == 1 && SplitSeparators.lastColors[0][0] == SplitSeparators.RGB && SplitSeparators.lastColors[0][1] == SplitSeparators.RGB;
             check("linea entre jugadores: un tramo entre P1 y P2, sin color (negra, " + SplitSeparators.lastCount + " tramos)", SplitSeparators.lastCount == 1 && colorsOk);
+            SplitSettings.setSeparators(infoSeparators0);
             check("casilla seleccionada con el color de cada jugador: P1 " + SplitDiag.hotbarTinted[0] + " veces, P2 " + SplitDiag.hotbarTinted[1], SplitDiag.hotbarTinted[0] > 0 && SplitDiag.hotbarTinted[1] > 0);
             check("destello con poca vida: P2 (3 corazones) lo ve (" + LowHealthFlash.maxAlpha[1] + ") y P1 con vida no (" + LowHealthFlash.maxAlpha[0] + ")", LowHealthFlash.maxAlpha[1] > 0f && LowHealthFlash.maxAlpha[0] == 0f);
             check("brillo propio por jugador: P1 " + SplitDiag.lastGamma[0] + " (" + SplitDiag.gammaOverrides[0] + " veces) y P2 " + SplitDiag.lastGamma[1] + " (" + SplitDiag.gammaOverrides[1] + ")",

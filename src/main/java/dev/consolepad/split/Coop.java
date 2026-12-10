@@ -44,9 +44,10 @@ public final class Coop {
     /** Las entradas fijas de la segunda pagina de la rueda: marcar un lugar, quitar la marca y dar el objeto de la mano. */
     public static List<QuickWheel.Entry> wheelEntries() {
         List<QuickWheel.Entry> l = new ArrayList<>();
-        l.add(new QuickWheel.Entry(I18n.tr("Marcar lugar"), PREFIX + "mark"));
-        l.add(new QuickWheel.Entry(I18n.tr("Quitar marca"), PREFIX + "unmark"));
+        l.add(new QuickWheel.Entry(I18n.tr("Poner marcador"), PREFIX + "mark"));
+        l.add(new QuickWheel.Entry(I18n.tr("Quitar marcador"), PREFIX + "unmark"));
         l.add(new QuickWheel.Entry(I18n.tr("Dar objeto"), PREFIX + "give"));
+        l.add(new QuickWheel.Entry(I18n.tr("Mapa"), PREFIX + "map"));
         return l;
     }
 
@@ -55,6 +56,10 @@ public final class Coop {
         if (!command.startsWith(PREFIX)) return false;
         String[] parts = command.substring(PREFIX.length()).split(" ");
         Minecraft mc = Minecraft.getInstance();
+        if (parts[0].equals("map")) {
+            openMap(mc, slot);
+            return true;
+        }
         MinecraftServer server = mc.getSingleplayerServer();
         if (server == null) return true;
         switch (parts[0]) {
@@ -92,10 +97,97 @@ public final class Coop {
         marksSet[slot]++;
     }
 
+    /** Quitar marcador (rueda): la marca de lugar del jugador y sus marcadores del mapa. */
     private static void unmark(MinecraftServer server, int slot) {
-        if (WAYPOINTS[slot] == null) return;
         WAYPOINTS[slot] = null;
+        MARKERS.removeIf(w -> w.slot() == slot);
     }
+
+    // ---- Mapa y marcadores del mapa
+
+    /** Marcadores puestos en el mapa (varios por jugador, hasta MAX_MARKERS; al pasarse se quita el mas antiguo de ese jugador). */
+    private static final java.util.List<Waypoint> MARKERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public static final int MAX_MARKERS = 8;
+
+    /** Abre el mapa en la region del jugador. */
+    public static void openMap(Minecraft mc, int slot) {
+        if (slot == 0) {
+            mc.setScreen(new MapScreen(0));
+            return;
+        }
+        PlayerContext ctx = SecondaryPlayers.context(slot);
+        if (ctx != null) ContextSwitcher.run(ctx, () -> mc.setScreen(new MapScreen(slot)));
+    }
+
+    /** Pone un marcador del jugador en (x, z) del mundo dado, a la altura del suelo si el trozo esta cargado (si no, a la del jugador). */
+    public static void placeMarker(int slot, ResourceKey<Level> dim, double x, double z) {
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) return;
+        server.execute(() -> {
+            ServerLevel level = server.getLevel(dim);
+            if (level == null) return;
+            ServerPlayer sp = serverPlayer(server, slot);
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            double y = level.hasChunk(bx >> 4, bz >> 4) ? level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz)
+                    : sp != null ? sp.getY() : 64;
+            addMarker(new Waypoint(slot, dim, bx + 0.5, y, bz + 0.5));
+        });
+    }
+
+    /** Pone un marcador donde esta el jugador. */
+    public static void placeMarkerHere(int slot) {
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) return;
+        server.execute(() -> {
+            ServerPlayer sp = serverPlayer(server, slot);
+            if (sp != null) addMarker(new Waypoint(slot, sp.level().dimension(), sp.getX(), sp.getY(), sp.getZ()));
+        });
+    }
+
+    private static void addMarker(Waypoint w) {
+        int mine = 0;
+        for (Waypoint m : MARKERS) if (m.slot() == w.slot()) mine++;
+        if (mine >= MAX_MARKERS) {
+            for (Waypoint m : MARKERS) {
+                if (m.slot() == w.slot()) {
+                    MARKERS.remove(m);
+                    break;
+                }
+            }
+        }
+        MARKERS.add(w);
+        markersPlaced[w.slot()]++;
+    }
+
+    /** Quita el marcador (de cualquiera) mas cercano a (x, z), si esta a menos de `radius` bloques. */
+    public static void removeMarkerNear(ResourceKey<Level> dim, double x, double z, double radius) {
+        Waypoint best = null;
+        double bestD = radius * radius;
+        for (Waypoint m : MARKERS) {
+            if (m.dimension() != dim) continue;
+            double d = (m.x() - x) * (m.x() - x) + (m.z() - z) * (m.z() - z);
+            if (d <= bestD) {
+                bestD = d;
+                best = m;
+            }
+        }
+        if (best != null) MARKERS.remove(best);
+    }
+
+    /** Quita todos los marcadores del mapa de un jugador. */
+    public static void clearMarkers(int slot) {
+        MARKERS.removeIf(w -> w.slot() == slot);
+    }
+
+    /** Marcadores del mapa de un jugador (pruebas). */
+    public static int markerCount(int slot) {
+        int n = 0;
+        for (Waypoint m : MARKERS) if (m.slot() == slot) n++;
+        return n;
+    }
+
+    /** Pruebas: marcadores puestos por jugador. */
+    public static final int[] markersPlaced = new int[4];
 
     /** El objeto de la mano pasa al inventario del jugador local mas cercano (hasta 8 bloques, en el mismo mundo); lo que no cabe vuelve a la mano. */
     private static void give(MinecraftServer server, int slot) {
@@ -160,11 +252,13 @@ public final class Coop {
     public static List<Waypoint> waypoints() {
         List<Waypoint> out = new ArrayList<>();
         for (Waypoint w : WAYPOINTS) if (w != null) out.add(w);
+        out.addAll(MARKERS);
         return out;
     }
 
     public static void clearWaypoints() {
         java.util.Arrays.fill(WAYPOINTS, null);
+        MARKERS.clear();
         for (boolean[] row : FAR_FLAG) java.util.Arrays.fill(row, false);
     }
 
@@ -202,8 +296,7 @@ public final class Coop {
     public static void serverTick(MinecraftServer server) {
         int tick = server.getTickCount();
         if (tick % 10 == 0) {
-            for (Waypoint w : WAYPOINTS) {
-                if (w == null) continue;
+            for (Waypoint w : waypoints()) {
                 ServerLevel level = server.getLevel(w.dimension());
                 if (level == null) continue;
                 for (int k = 0; k < 6; k++) level.sendParticles(ParticleTypes.END_ROD, w.x(), w.y() + 1 + k * 0.8, w.z(), 1, 0.05, 0.0, 0.05, 0.0);

@@ -37,6 +37,7 @@ public final class SecondaryScreens {
         if (screen instanceof net.minecraft.client.gui.screens.DeathScreen death) {
             screen = new ExtraDeathScreen(ctx.slotIndex, ((dev.consolepad.mixin.DeathScreenAccessor) death).consolepad$getCauseOfDeath());
         }
+        screen = BedrockCompat.replace(screen); // inventario y creativo de bedrockmenus tambien para P2-P4
         if (screen != null && !(screen instanceof AbstractContainerScreen<?>) && !(screen instanceof PlayerScreen)
                 && !(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen)) return;
         Screen old = mc.screen;
@@ -124,12 +125,19 @@ public final class SecondaryScreens {
             TabNav.handle(screen, s); // LB/RB: pestanas del creativo y paginas de los ajustes
             dpad(ctx, screen, s, cfg.snapNav, dt);
             // Clics: pulsar y soltar por separado, para poder arrastrar.
-            boolean craftedNow = ConsoleCraft.handle(mc, screen, s, ctx.slotIndex, ctx.cursorX, ctx.cursorY); // libro de recetas: L3, LB/RB, A sobre una receta
-            if (!craftedNow) click(screen, ctx, s, PadState.A, 0);
+            // Como en Bedrock: LS cambia el foco entre la lista y el inventario, LT/RT las pestanas de arriba, Y con un objeto en el cursor lo suelta.
+            int used = InvPad.handle(mc, screen, s, ctx.slotIndex, ctx.cursorX, ctx.cursorY, (gx, gy) -> {
+                ctx.cursorX = gx;
+                ctx.cursorY = gy;
+                Screen now = mc.screen; // LT/RT pueden rehacer la pantalla
+                if (now != null) now.mouseMoved(gx, gy);
+            });
+            boolean craftedNow = ConsoleCraft.handle(mc, screen, s, ctx.slotIndex, ctx.cursorX, ctx.cursorY, (used & (1 << PadState.Y)) != 0); // libro de recetas: LB/RB, A/Y sobre una receta
+            if (!craftedNow && (used & (1 << PadState.A)) == 0) click(screen, ctx, s, PadState.A, 0);
             if (s.pressed(PadState.Y)) kb.tryOpenFromButton(screen); // Y en una pantalla de escribir abre el teclado
             if (s.pressed(PadState.A) && !craftedNow) kb.tryOpenFromClick(screen); // A sobre un campo de texto abre el teclado
             click(screen, ctx, s, PadState.X, 1);
-            if (s.pressed(PadState.Y) && screen instanceof AbstractContainerScreen<?> container) {
+            if (s.pressed(PadState.Y) && (used & (1 << PadState.Y)) == 0 && screen instanceof AbstractContainerScreen<?> container) {
                 Slot hovered = container.getSlotUnderMouse();
                 if (hovered != null) ((ContainerScreenInvoker) container).consolepad$slotClicked(hovered, hovered.index, 0, ClickType.QUICK_MOVE);
             }

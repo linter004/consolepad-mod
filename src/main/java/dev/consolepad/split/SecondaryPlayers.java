@@ -212,6 +212,7 @@ public final class SecondaryPlayers {
                     if (ctx != null && ctx.released) return null; // el jugador ya salio
                     mc.execute(() -> {
                         if (ctx != null && ctx.released) return; // salio mientras el paquete esperaba en la cola del hilo principal
+                        if (SplitDiag.countP2Packets && ctx != null && ctx.slotIndex == 1) SplitDiag.p2Packets.merge(packetKey(n, args[0], ctx), 1, Integer::sum);
                         ContextSwitcher.run(ctx, () -> handle(real, method, args));
                     });
                     return null;
@@ -224,6 +225,12 @@ public final class SecondaryPlayers {
         };
         return (PacketListener) Proxy.newProxyInstance(SecondaryPlayers.class.getClassLoader(),
                 new Class<?>[] {ClientGamePacketListener.class, TickablePacketListener.class}, handler);
+    }
+
+    private static String packetKey(String n, Object packet, PlayerContext ctx) {
+        if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket cp) return n + "(" + cp.payload().type().id() + ")";
+        if (packet instanceof net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket m && ctx.player != null && m.getId() == ctx.player.getId()) return n + "(propio)";
+        return n;
     }
 
     private static void handle(ClientPacketListener real, Method method, Object[] args) {

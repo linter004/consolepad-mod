@@ -138,6 +138,8 @@ public final class PlayerContext {
         public final dev.consolepad.pad.LookControl.State look = new dev.consolepad.pad.LookControl.State();
         /** Sprint por doble toque del stick hacia delante: dura mientras el stick siga hacia delante. */
         public boolean doubleTapSprint, fwdState;
+        /** El stick de movimiento se movia el tick anterior: al soltarlo se apaga el correr conmutado (como P1 en PadDriver). */
+        public boolean prevMoving;
         public int ticksSinceFwdTap = 1000;
         /** Botones (mascara de codigos de PadState) que acaban de cerrar una pantalla: hasta soltarlos no disparan su accion de juego (soltar, inventario, pausa...). */
         public int closeLatch;

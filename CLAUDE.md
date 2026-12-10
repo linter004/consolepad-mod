@@ -147,3 +147,7 @@ Resumen de las 9 primeras entradas de `routing-log.md` (2026-10-07):
 ### Cambio (2026-10-23): shaders apagados por defecto
 
 - **"Arranca el juego" ya NO lleva shaders** (el usuario pidio "quita los shader"): `tools/jugar.sh` no instala el kit salvo con `CONSOLEPAD_SHADERS=1`; `run/mods` queda vacio (los jars siguen en `run/shader-kit`). Esto sustituye a la regla de "jugar con shaders" de arriba.
+
+### Reglas aprendidas de los ajustes estilo Windows (2026-12-08)
+
+- **`run/options.txt` del usuario tiene `touchscreen:true`:** vanilla descarta un clic si el anterior no se solto (`MouseHandler.onPress`, `clickDepth`). Toda prueba que haga clic con P1 por la ruta del raton debe soltar siempre, aunque el clic cambie de pantalla.

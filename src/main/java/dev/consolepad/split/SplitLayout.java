@@ -29,10 +29,15 @@ public final class SplitLayout {
     }
 
     public static int[][] rects(int n, int w, int h, SplitSettings.Orientation orientation) {
+        return rects(n, w, h, orientation, true);
+    }
+
+    /** Igual, pero sin el cuarto cuadrante del mapa grande si mapAllowed es false (reparto dentro de un monitor). */
+    public static int[][] rects(int n, int w, int h, SplitSettings.Orientation orientation, boolean mapAllowed) {
         int left = w / 2, right = w - left;
         int top = h / 2, bottom = h - top;
         boolean stacked = orientation == SplitSettings.Orientation.STACKED;
-        if (BigMap.active(n)) return new int[][] {{0, 0, left, top}, {left, 0, right, top}, {0, top, left, bottom}}; // cuadrantes: el cuarto es del mapa
+        if (mapAllowed && BigMap.active(n)) return new int[][] {{0, 0, left, top}, {left, 0, right, top}, {0, top, left, bottom}}; // cuadrantes: el cuarto es del mapa
         return switch (n) {
             case 1 -> new int[][] {{0, 0, w, h}};
             case 2 -> stacked
@@ -66,9 +71,24 @@ public final class SplitLayout {
     public static void update(Minecraft mc, List<PlayerContext> extras) {
         int n = 1 + extras.size();
         var win = mc.getWindow();
-        int[][] gui = rects(n, win.getGuiScaledWidth(), win.getGuiScaledHeight());
-        int[][] pix = rects(n, win.getWidth(), win.getHeight());
+        int[][] gui, pix;
         int H = win.getHeight();
+        if (Canvas.active()) { // ventanas extra: P1 es toda la ventana principal y cada extra su hueco del lienzo
+            H = Canvas.height();
+            pix = new int[n][];
+            pix[0] = Canvas.rect(0);
+            for (int i = 0; i < extras.size(); i++) {
+                int[] r = Canvas.rect(extras.get(i).slotIndex);
+                pix[i + 1] = r != null ? r : new int[] {0, 0, 64, 64};
+            }
+            gui = MultiMonitor.toGui(pix, win.getGuiScale());
+        } else if (MultiMonitor.active()) { // un monitor por jugador
+            pix = MultiMonitor.pixelRects(n);
+            gui = MultiMonitor.toGui(pix, win.getGuiScale());
+        } else {
+            gui = rects(n, win.getGuiScaledWidth(), win.getGuiScaledHeight());
+            pix = rects(n, win.getWidth(), win.getHeight());
+        }
         int G = Math.max(1, (int) win.getGuiScale());
         var pads = ConsolePad.PADS;
         SplitView.p1Gui = gui[0];

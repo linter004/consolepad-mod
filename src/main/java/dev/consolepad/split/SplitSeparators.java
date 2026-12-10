@@ -49,7 +49,7 @@ public final class SplitSeparators {
     /** Dibuja las lineas; rects.get(i) es la region del jugador slots.get(i). */
     public static void render(Minecraft mc, GuiGraphics g, List<int[]> rects, List<Integer> slots) {
         lastCount = 0;
-        if (!SplitSettings.separators()) {
+        if (!SplitSettings.separators() || Canvas.active()) { // con ventanas extra cada jugador esta en su ventana
             lastColors = new int[0][];
             return;
         }

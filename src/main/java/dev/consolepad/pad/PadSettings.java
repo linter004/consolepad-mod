@@ -64,6 +64,12 @@ public final class PadSettings {
     public boolean lowHealthFlash = true;
     /** Brillo propio de este jugador (0 a 1); un valor negativo = el de las opciones del juego. */
     public float brightness = -1f;
+    /** Shaders propios de este jugador (pack ConsolePad Lite con Iris): sombras 0 = como el pack, 1 = si, 2 = no. */
+    public int shaderShadows = 0;
+    /** Shader apagado para este jugador: su vista se ve como sin shaders (el pack no hace nada en ella). */
+    public boolean shaderOff = false;
+    /** Luz suave y saturacion propias del shader (valor negativo = como el pack). */
+    public float shaderSoft = -1f, shaderSaturation = -1f;
     /** Fuerza de la vibracion del mando de este jugador (0 = apagada, 1 = maxima). */
     public float vibration = 0.7f;
     /** Fuerza por tipo de evento, que se multiplica por la general: daño (y latido con poca vida), acciones (golpear, romper, comer, arco, pesca) y entorno (explosiones). */

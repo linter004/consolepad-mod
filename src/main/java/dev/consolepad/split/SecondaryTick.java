@@ -125,6 +125,7 @@ public final class SecondaryTick {
             lookY = cfg.invertY ? -TMP[1] : TMP[1];
             // Mismos botones que P1: se leen los bindings del slot (por defecto, copia de los del slot 0).
             for (Map.Entry<Integer, PadAction> e : cfg.bindings.entrySet()) {
+                if (QuickWheel.swallowed(ctx.slotIndex, e.getKey(), s)) continue; // el boton que acaba de cancelar la rueda no actua
                 boolean down = s.isDown(e.getKey());
                 if (down) downSet.add(e.getValue());
                 switch (e.getValue()) {
@@ -245,6 +246,9 @@ public final class SecondaryTick {
         dbgHotbarSteps++;
     }
 
+    /** Veces que la red de seguridad ha vuelto a abrir la pantalla de muerte de un extra (pruebas). */
+    public static int dbgDeathScreenReopened;
+
     private static void secondaryTick(PlayerContext self, float forward, float left, float lookX, float lookY,
                                       boolean jump, boolean attack, boolean use, boolean lb, boolean rb, PadSettings cfg) {
         Minecraft mc = Minecraft.getInstance();
@@ -253,7 +257,14 @@ public final class SecondaryTick {
         PlayerContext.InputState st = self.input;
 
         if (player.getHealth() <= 0f || player.isDeadOrDying()) { // su pantalla de muerte (ExtraDeathScreen) deja reaparecer; en el autotest, solos
-            if (autoRespawn && ++st.deadTicks == 60) player.respawn();
+            ++st.deadTicks;
+            if (autoRespawn && st.deadTicks == 60) player.respawn();
+            // Red de seguridad: muerto sin su pantalla de muerte (no llego a abrirse, o la tapo/cerro otra pantalla) se quedaba "muriendo" sin poder
+            // reaparecer. Pasado un segundo se vuelve a abrir.
+            if (!autoRespawn && st.deadTicks >= 20 && !(mc.screen instanceof ExtraDeathScreen)) {
+                mc.setScreen(new ExtraDeathScreen(self.slotIndex, null));
+                dbgDeathScreenReopened++;
+            }
         } else {
             st.deadTicks = 0;
         }
@@ -296,6 +307,13 @@ public final class SecondaryTick {
             st.sprintLatch = st.prevDown.contains(PadAction.SPRINT_TOGGLE);
             st.sprintHeld = st.sprintLatch || st.doubleTapSprint;
         }
+        // Como P1 (PadDriver): soltar el stick apaga el correr conmutado; si no, P2 seguia corriendo siempre y no volvia a andar.
+        boolean moving = forward != 0f || left != 0f;
+        if (st.prevMoving && !moving && st.sprintLatch && cfg.isToggle(PadAction.SPRINT_TOGGLE)) {
+            st.sprintLatch = false;
+            st.sprintHeld = st.doubleTapSprint;
+        }
+        st.prevMoving = moving;
         // Dos empujones seguidos del stick hacia delante = correr, mientras se mantenga hacia delante.
         st.ticksSinceFwdTap++;
         if (forward > 0.7f && !st.fwdState) {

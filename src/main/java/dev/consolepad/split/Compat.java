@@ -40,6 +40,10 @@ public final class Compat {
         return loaded("iris");
     }
 
+    public static boolean lambDynLights() {
+        return loaded("lambdynlights");
+    }
+
     /** Verdadero si ConsolePad debe dejar el mando del jugador 1 a Controlify. */
     public static boolean yieldP1() {
         String m = SplitSettings.compat();

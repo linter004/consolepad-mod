@@ -32,12 +32,42 @@ public final class TabNav {
         return creativeTabs(screen).indexOf(CreativeScreenAccessor.consolepad$selectedTab());
     }
 
-    /** Pasa a la pestana anterior (-1) o siguiente (+1) dando la vuelta. */
+    /**
+     * Categorias que recorren LB/RB, como en Bedrock: las de todas las paginas (las de otros mods incluidas), en orden, sin la del inventario de
+     * supervivencia (a esa se llega con LT/RT).
+     */
+    public static List<CreativeModeTab> navTabs(Screen screen) {
+        List<CreativeModeTab> out = new java.util.ArrayList<>();
+        if (!(screen instanceof CreativeModeInventoryScreen)) return out;
+        for (var page : ((CreativeScreenAccessor) screen).consolepad$pages()) {
+            for (CreativeModeTab t : page.getVisibleTabs()) {
+                if (t.getType() != CreativeModeTab.Type.INVENTORY && !out.contains(t)) out.add(t);
+            }
+        }
+        return out;
+    }
+
+    /** Elige una pestana del creativo, pasando antes a su pagina si esta en otra. */
+    public static void select(Screen screen, CreativeModeTab tab) {
+        var a = (CreativeScreenAccessor) screen;
+        if (!a.consolepad$currentPage().getVisibleTabs().contains(tab)) {
+            for (var page : a.consolepad$pages()) {
+                if (page.getVisibleTabs().contains(tab)) {
+                    ((CreativeModeInventoryScreen) screen).setCurrentPage(page);
+                    break;
+                }
+            }
+        }
+        a.consolepad$selectTab(tab);
+    }
+
+    /** Pasa a la categoria anterior (-1) o siguiente (+1) dando la vuelta (desde el inventario, a la primera o a la ultima). */
     public static void changeCreativeTab(Screen screen, int dir) {
-        List<CreativeModeTab> tabs = creativeTabs(screen);
-        if (tabs.size() < 2) return;
-        int idx = Math.max(0, tabs.indexOf(CreativeScreenAccessor.consolepad$selectedTab()));
-        ((CreativeScreenAccessor) screen).consolepad$selectTab(tabs.get(Math.floorMod(idx + dir, tabs.size())));
+        List<CreativeModeTab> tabs = navTabs(screen);
+        if (tabs.isEmpty()) return;
+        int idx = tabs.indexOf(CreativeScreenAccessor.consolepad$selectedTab());
+        CreativeModeTab next = idx < 0 ? tabs.get(dir > 0 ? 0 : tabs.size() - 1) : tabs.get(Math.floorMod(idx + dir, tabs.size()));
+        select(screen, next);
     }
 
     /** LT/RT: pasa a la pagina anterior (-1) o siguiente (+1) de categorias (donde estan las de otros mods), dando la vuelta, y elige la primera de esa pagina. */
@@ -65,14 +95,7 @@ public final class TabNav {
                 changeCreativeTab(screen, dir);
                 lastPadTabNanos = System.nanoTime();
             }
-            // LT/RT: pagina de categorias anterior/siguiente (las de otros mods); la lista de objetos la mueve el stick derecho
-            if (creativePageCount(screen) > 1) {
-                if (s.pressed(PadState.LT)) changeCreativePage(screen, -1);
-                if (s.pressed(PadState.RT)) changeCreativePage(screen, 1);
-            } else { // una sola pagina de categorias: LT/RT pasan 5 filas de la lista, como antes
-                if (s.pressed(PadState.LT)) screen.mouseScrolled(0, 0, 0, 5.0);
-                if (s.pressed(PadState.RT)) screen.mouseScrolled(0, 0, 0, -5.0);
-            }
+            // LT/RT (objetos o inventario) los lleva InvPad; la lista de objetos la mueve el stick derecho
             return true;
         }
         if (screen instanceof PlayerScreen ps && ps.hintTabs()) {
@@ -105,6 +128,7 @@ public final class TabNav {
     /** Flecha de la categoria actual; se dibuja sobre la pantalla (misma pose que la pantalla). */
     public static void render(GuiGraphics g, Screen screen, int w, int h, dev.consolepad.pad.PadType type) {
         if (!(screen instanceof AbstractContainerScreen<?> container)) return;
+        if (BedrockCompat.owns(screen)) return; // bedrockmenus dibuja su resaltado y sus insignias LB/RB/LT/RT
         g.pose().pushPose();
         g.pose().translate(0, 0, 450);
         slotFrame(g, container);
@@ -160,10 +184,13 @@ public final class TabNav {
             int cy = y + 8;
             chip(g, Math.max(1, minX - 25), cy, PadState.LB, type);
             chip(g, Math.min(w - 23, maxX + 3), cy, PadState.RB, type);
-            // LT/RT pasan de pagina de la lista: a la derecha del panel, arriba y abajo de la lista de objetos
-            int px = Math.min(w - 23, c.getGuiLeft() + 195 + 3);
-            chip(g, px, c.getGuiTop() + 18, PadState.LT, type);
-            chip(g, px, c.getGuiTop() + 127 - 14, PadState.RT, type);
+            // LT/RT pasan de los objetos al inventario y vuelven: a los lados de la pestana del inventario (abajo a la derecha)
+            for (CreativeModeTab t : a.consolepad$currentPage().getVisibleTabs()) {
+                if (t.getType() != CreativeModeTab.Type.INVENTORY) continue;
+                int tx = c.getGuiLeft() + a.consolepad$tabX(t), ty = c.getGuiTop() + a.consolepad$tabY(t) + 9;
+                chip(g, Math.max(1, tx - 23), ty, PadState.LT, type);
+                chip(g, Math.min(w - 23, tx + 27), ty, PadState.RT, type);
+            }
         } else if (ConsoleCraft.bookVisible(screen)) {
             var tabs = ConsoleCraft.visibleTabs(screen);
             if (tabs.size() < 2) return;

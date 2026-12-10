@@ -59,6 +59,7 @@ public final class SplitHud {
                 graphics.disableScissor();
             }
 
+            restoreViewport(mc); // algun mod del HUD de P1 (Pick Up Notifier) deja el area de dibujo del tamano de la ventana: con ventanas extra, P2-P4 quedaban fuera
             PoseStack pose = graphics.pose();
             int p1Left = gui.leftHeight, p1Right = gui.rightHeight;
             try {
@@ -69,6 +70,11 @@ public final class SplitHud {
                         pose.translate(p.gx, p.gy, 0);
                         SplitView.guiWidth = p.hudW;
                         SplitView.guiHeight = p.hudH;
+                        restoreViewport(mc);
+                        SplitDiag.extraHudViewport[0] = com.mojang.blaze3d.platform.GlStateManager.Viewport.x();
+                        SplitDiag.extraHudViewport[1] = com.mojang.blaze3d.platform.GlStateManager.Viewport.y();
+                        SplitDiag.extraHudViewport[2] = com.mojang.blaze3d.platform.GlStateManager.Viewport.width();
+                        SplitDiag.extraHudViewport[3] = com.mojang.blaze3d.platform.GlStateManager.Viewport.height();
                         SplitDiag.hudOwner = p.label();
                         SplitDiag.hudExpected = p.player;
                         ContextSwitcher.run(p, () -> {
@@ -230,6 +236,16 @@ public final class SplitHud {
     }
 
     /** Tick del nombre del objeto seleccionado de P2 (Gui.tick lo hace solo con el jugador de Minecraft = P1). Dentro del contexto de P2. */
+    /** Devuelve el area de dibujo a toda la imagen principal si algo la cambio (el HUD de cada region se dibuja con el recorte, no con ella). */
+    private static void restoreViewport(Minecraft mc) {
+        var main = mc.getMainRenderTarget();
+        if (com.mojang.blaze3d.platform.GlStateManager.Viewport.x() != 0 || com.mojang.blaze3d.platform.GlStateManager.Viewport.y() != 0
+                || com.mojang.blaze3d.platform.GlStateManager.Viewport.width() != main.width || com.mojang.blaze3d.platform.GlStateManager.Viewport.height() != main.height) {
+            SplitDiag.hudViewportFixes++;
+            com.mojang.blaze3d.systems.RenderSystem.viewport(0, 0, main.width, main.height);
+        }
+    }
+
     public static void tickToolHighlight(PlayerContext ctx) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;

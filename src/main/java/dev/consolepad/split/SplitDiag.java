@@ -17,6 +17,22 @@ import java.util.List;
 public final class SplitDiag {
     /** Manos en primera persona dibujadas por jugador (la mano oculta no cuenta). */
     public static final int[] handsDrawn = new int[4];
+    /** Veces que la mano de Iris (con shaders) se ha pedido a traves de la redireccion por jugador (IrisHandRendererMixin). */
+    public static int irisHandRedirects;
+    /** Secciones que LambDynamicLights ha marcado tambien en el LevelRenderer de un jugador extra (LambDynLightsSchedulerMixin). */
+    public static int dynLightExtraDirty;
+    /** Avisos de Pick Up Notifier de P2-P4 descartados (salian en el HUD de P1). */
+    public static int pickupNoticesSkipped;
+    /** Veces que el area de dibujo (viewport) no cubria el lienzo tras el HUD de P1 y se devolvio (Pick Up Notifier la deja del tamano de la ventana). */
+    public static int hudViewportFixes;
+    /** Area de dibujo {x, y, ancho, alto} al empezar el HUD del ultimo jugador extra. */
+    public static final int[] extraHudViewport = new int[4];
+    /** Marcas de LambDynamicLights no aplicadas a un extra (renderer sin mundo todavia o excepcion). */
+    public static int dynLightExtraSkipped;
+    /** Veces que SodiumWorldRenderer.instanceNullable ha devuelto el renderizador de un jugador extra (SodiumInstanceMixin). */
+    public static int sodiumInstanceRedirects;
+    /** Objeto en la mano que dibujo Iris en la ultima pasada de cada jugador (slot). */
+    public static final net.minecraft.world.item.Item[] irisHandItem = new net.minecraft.world.item.Item[4];
     /** Gotas de lluvia creadas por la lluvia de cada jugador (slot) y ticks de su LevelRenderer. */
     public static final int[] rainSpawned = new int[4];
     /** Errores al procesar paquetes de jugadores extra (suprimidos en el log) y el ultimo, con los chunks del paquete. */
@@ -35,6 +51,13 @@ public final class SplitDiag {
     /** Veces que se dibujo / se oculto (pantalla abierta) el nombre del objeto seleccionado, y tooltips de objetos dibujados, por jugador. */
     public static final int[] itemNameShown = new int[4], itemNameHidden = new int[4], tooltipsDrawn = new int[4];
     public static volatile String lastPacketError = "";
+    /** Solo autotest (WalkInvTest): paquetes de P2 procesados por manejador (y tipo de payload) mientras countP2Packets es true. */
+    public static volatile boolean countP2Packets;
+    /** Solo autotest (WalkInvTest): nombres de los objetos que se dibujan en la interfaz de cada jugador mientras itemsRecording es true. */
+    public static volatile boolean itemsRecording;
+    @SuppressWarnings("unchecked")
+    public static final java.util.Set<String>[] itemsDrawn = new java.util.Set[] {new java.util.TreeSet<>(), new java.util.TreeSet<>(), new java.util.TreeSet<>(), new java.util.TreeSet<>()};
+    public static final java.util.Map<String, Integer> p2Packets = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static volatile boolean recording;
 
@@ -124,6 +147,10 @@ public final class SplitDiag {
     }
 
     public static synchronized void onItem(net.minecraft.world.item.ItemStack stack, int x, int y) {
+        if (itemsRecording && !stack.isEmpty()) { // WalkInvTest: que objetos dibuja cada jugador (contexto activo; 0 = P1)
+            PlayerContext c = ContextSwitcher.current();
+            itemsDrawn[c == null ? 0 : c.slotIndex].add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath());
+        }
         if (!uiRecording || watchItem == null || !stack.is(watchItem)) return;
         uiDraws.add(new UiDraw(uiOwner(), "objeto", scissorBox(), x, y));
     }

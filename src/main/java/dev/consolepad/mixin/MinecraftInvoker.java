@@ -11,6 +11,11 @@ public interface MinecraftInvoker {
     @Accessor("missTime")
     int consolepad$getMissTime();
 
+    /** Imagen principal: PlayerTargets la cambia por la del jugador durante su pasada de mundo. */
+    @org.spongepowered.asm.mixin.Mutable
+    @Accessor("mainRenderTarget")
+    void consolepad$setMainRenderTarget(com.mojang.blaze3d.pipeline.RenderTarget target);
+
     @Accessor("missTime")
     void consolepad$setMissTime(int value);
 

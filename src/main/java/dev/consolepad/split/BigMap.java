@@ -40,7 +40,7 @@ public final class BigMap {
 
     /** Verdadero cuando el reparto de 3 jugadores deja libre el cuarto cuadrante para el mapa. */
     public static boolean active(int players) {
-        return players == 3 && SplitSettings.mapQuadrant();
+        return players == 3 && SplitSettings.mapQuadrant() && !MultiMonitor.active() && !Canvas.active();
     }
 
     private record Who(int slot, Player player, ClientLevel level) {}
@@ -54,10 +54,22 @@ public final class BigMap {
         return out;
     }
 
-    /** Dibuja el mapa en el rectangulo {x, y, ancho, alto} (unidades de GUI de la ventana). */
-    public static void render(Minecraft mc, GuiGraphics g, int[] r) {
+    /** Donde quedo dibujado el mapa (para pasar un punto de la pantalla al mundo). */
+    public record View(int x0, int y0, int size, int minX, int minZ, ResourceKey<Level> dim) {
+        public boolean inside(double mx, double my) {
+            return mx >= x0 && my >= y0 && mx < x0 + size && my < y0 + size;
+        }
+
+        /** {x, z} del mundo bajo el punto (mx, my) de la pantalla. */
+        public double[] toWorld(double mx, double my) {
+            return new double[] {minX + (mx - x0) / size * COVER, minZ + (my - y0) / size * COVER};
+        }
+    }
+
+    /** Dibuja el mapa en el rectangulo {x, y, ancho, alto} (unidades de GUI de la ventana); devuelve donde quedo, o null si no se dibujo. */
+    public static View render(Minecraft mc, GuiGraphics g, int[] r) {
         List<Who> all = locals(mc);
-        if (all.isEmpty()) return;
+        if (all.isEmpty()) return null;
         Who first = all.get(0);
         ResourceKey<Level> dim = first.level().dimension();
         // la casilla del mapa sale de la posicion de P1, con la misma cuadricula que los mapas de vanilla
@@ -94,7 +106,7 @@ public final class BigMap {
             dirty = false;
         }
         int size = Math.min(r[2], r[3]) - 10;
-        if (size < 32) return;
+        if (size < 32) return null;
         int x0 = r[0] + (r[2] - size) / 2, y0 = r[1] + (r[3] - size) / 2;
         g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], 0xFF101010);
         g.fill(x0 - 2, y0 - 2, x0 + size + 2, y0 + size + 2, 0xFF000000);
@@ -123,6 +135,7 @@ public final class BigMap {
         g.drawCenteredString(mc.font, "N", x0 + size / 2, y0 + 2, 0xFFFFFFFF);
         lastPlayers = inside;
         drawn++;
+        return new View(x0, y0, size, minX, minZ, dim);
     }
 
     /** Colorea las casillas que rodean a un jugador con el color de la superficie de su centro (solo si el trozo esta cargado en su mundo). */
